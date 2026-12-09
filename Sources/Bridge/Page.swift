@@ -146,7 +146,9 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
     func installScripts() {
         let controller = webView.configuration.userContentController
         controller.removeAllUserScripts()
-        let options = JSON.string(["local": kind != .url, "built": kind == .jsx, "freeze": freezing], pretty: false)
+        var settings: [String: JSONValue] = ["local": .bool(kind != .url), "built": .bool(kind == .jsx), "freeze": .bool(freezing)]
+        if kind == .mail { settings["mailFont"] = .string(Page.mailFont()) }
+        let options = JSON.string(settings, pretty: false)
         controller.addUserScript(WKUserScript(source: Page.runtime + "\n__bridgeInit(\(options));", injectionTime: .atDocumentStart, forMainFrameOnly: false, in: Page.world))
         if kind != .url {
             let answers = JSON.string(JSONValue.object(sidecar.answers), pretty: false)
@@ -230,7 +232,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
             lastContent = try? Data(contentsOf: URL(fileURLWithPath: location))
             if versionContent == nil { versionContent = lastContent }
             loadDocument(String(decoding: lastContent ?? Data(), as: UTF8.self))
-        case .md, .text, .svg, .image:
+        case .md, .mail, .text, .svg, .image:
             lastContent = try? Data(contentsOf: URL(fileURLWithPath: location))
             if versionContent == nil { versionContent = lastContent }
             loadDocument(wrapped(lastContent))
@@ -698,6 +700,25 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
             return doc(heading, "\(head("markdown-source"))<div class=\"bridge-md\"></div><template id=\"markdown-source\">\(esc(text))</template>")
         case .text:
             return doc(name, "\(head("text-source"))<pre class=\"draft doc-text\">\(esc(text))</pre><template id=\"text-source\">\(esc(text))</template>")
+        case .mail:
+            let lines = text.components(separatedBy: "\n")
+            var fields: [(String, String)] = []
+            var body = text
+            if lines.first == "---", let end = lines.dropFirst().firstIndex(of: "---") {
+                fields = lines[1..<end].compactMap { line in
+                    let pair = line.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+                    guard pair.count == 2 else { return nil }
+                    let value = pair[1]
+                    let quoted = value.count > 1 && (value.hasPrefix("\"") && value.hasSuffix("\"") || value.hasPrefix("'") && value.hasSuffix("'"))
+                    return (pair[0].lowercased(), quoted ? String(value.dropFirst().dropLast()) : value)
+                }
+                body = lines[(end + 1)...].joined(separator: "\n")
+            }
+            let subject = fields.first { $0.0 == "subject" }?.1
+            let rows = [("to", "To"), ("subject", "Subject")].compactMap { key, label in
+                fields.first { $0.0 == key }.map { "<dt>\(label)</dt><dd>\(esc($0.1))</dd>" }
+            }.joined()
+            return doc(subject ?? BridgeEntry.defaultTitle(location), "<div class=\"doc-mail-head\"><dl>\(rows)</dl><button data-copy=\"#mail-body\" class=\"primary\">Copy</button></div><div class=\"bridge-md doc-mail-body\" id=\"mail-body\"></div><template id=\"markdown-source\">\(esc(body))</template>")
         case .svg:
             return doc(name, "<div class=\"doc-svg\">\(text)</div>")
         case .image:
@@ -707,6 +728,15 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
         default:
             return text
         }
+    }
+
+    static func mailFont() -> String {
+        let file = URL(fileURLWithPath: NSHomeDirectory() + "/Library/Containers/com.apple.mail/Data/Library/Preferences/com.apple.mail.plist")
+        let settings = (try? Data(contentsOf: file)).flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] } ?? [:]
+        let name = settings["NSFont"] as? String ?? "SFPro-Regular"
+        let size = (settings["NSFontSize"] as? NSNumber)?.doubleValue ?? 14
+        let family = NSFont(name: name, size: size)?.familyName ?? name
+        return "font-family: '\(family)'; font-size: \(size.formatted(.number.grouping(.never)))px;"
     }
 
     // MARK: Commands

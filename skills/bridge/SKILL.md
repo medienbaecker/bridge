@@ -172,7 +172,8 @@ it on the same page.
 | --- | --- | --- |
 | Read a plan or a summary | `plan.html` | Draw what it decides: a mock with the real labels, peers' screenshots, the timeline. See pages.md "Plan". |
 | Read pure text (notes, a document that is only prose) | `notes.md` | Rendered as it is, patched in place when you rewrite it. Never for a plan. |
-| Paste a draft (mail, message, commit text) | `reply.txt` | Shown readably with a word count and a Copy button that yields the file byte for byte. Never `pbcopy`. For a draft with options around it, `draft.html` with `data-copy` (pages.md "Draft"). |
+| Paste a mail into Mail | `reply.mail.md` | Front matter with `to:` and `subject:`, then the body in Markdown: `> ` quotes, `**bold**`, line breaks kept. Shown like a Mail reply; Copy pastes into Mail with real quote bars, in the user's Mail font. |
+| Paste a draft (message, commit text) | `reply.txt` | Shown readably with a word count and a Copy button that yields the file byte for byte. Never `pbcopy`. For a draft with options around it, `draft.html` with `data-copy` (pages.md "Draft"). |
 | Look at one picture | `shot.png` (also jpg, gif, webp, heic, tiff, bmp) | Shown at a sensible size. |
 | Read a PDF | `spec.pdf` | Scrollable. |
 | See how things connect or talk | A `mermaid` block in any page | Laid out and drawn for you, every Mermaid type; never place boxes and arrows by hand. See pages.md "Diagrams". |

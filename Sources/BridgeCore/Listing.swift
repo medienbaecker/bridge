@@ -1,10 +1,11 @@
 import Foundation
 
 public enum Kind: String, Codable, Sendable {
-    case html, jsx, md, text, image, svg, pdf, url
+    case html, jsx, md, mail, text, image, svg, pdf, url
 
     public static func of(_ location: String) -> Kind {
         if location.hasPrefix("http://") || location.hasPrefix("https://") { return .url }
+        if location.lowercased().hasSuffix(".mail.md") { return .mail }
         switch (location as NSString).pathExtension.lowercased() {
         case "html", "htm": return .html
         case "jsx", "tsx": return .jsx
@@ -54,6 +55,7 @@ public struct BridgeEntry: Codable, Equatable, Sendable, Identifiable {
         let kind = Kind.of(location)
         if kind == .url { return location.replacingOccurrences(of: "https://", with: "").replacingOccurrences(of: "http://", with: "") }
         let name = (location as NSString).lastPathComponent
+        if kind == .mail { return String(name.dropLast(".mail.md".count)) }
         return kind == .html || kind == .jsx || kind == .md ? (name as NSString).deletingPathExtension : name
     }
 }

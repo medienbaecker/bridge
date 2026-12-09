@@ -168,6 +168,15 @@ table.data { width: auto; }
 .bridge-md input[type=checkbox] { margin-right: 6px; }
 
 @layer bridge {
+.doc-mail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--bridge-line); max-width: var(--bridge-measure); }
+.doc-mail-head dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; }
+.doc-mail-head dt { color: var(--bridge-muted); }
+.doc-mail-head dd { margin: 0; overflow-wrap: anywhere; }
+.doc-mail-body { font: 14px/1.45 -apple-system, system-ui, sans-serif; }
+.doc-mail-body blockquote { padding: 0 0 0 10px; border-left: 2px solid var(--bridge-accent); color: var(--bridge-accent); }
+}
+
+@layer bridge {
 .wipe { position: relative; display: block; --wipe: 50%; }
 .wipe img { display: block; width: 100%; margin: 0; }
 .wipe img + img { position: absolute; inset: 0; clip-path: inset(0 0 0 var(--wipe)); }

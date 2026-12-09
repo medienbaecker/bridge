@@ -15,6 +15,14 @@ import Foundation
     #expect(String(decoding: data, as: UTF8.self) == "0")
 }
 
+@Test func mailDraftsAreTheirOwnKind() {
+    #expect(Kind.of("/a/reply.mail.md") == .mail)
+    #expect(Kind.of("/a/Reply.MAIL.MD") == .mail)
+    #expect(Kind.of("/a/notes.md") == .md)
+    #expect(BridgeEntry.defaultTitle("/a/reply.mail.md") == "reply")
+    #expect(Lint(kitCSS: "").run(file: "/a/reply.mail.md", text: "Hallo,\n\n> lorem").isEmpty)
+}
+
 @Test func sidecarPaths() {
     // A record lives in the store, named after its page and keyed by the page's resolved path; a site's by its URL.
     let page = Paths.sidecar(for: "/tmp/x/page.jsx").path

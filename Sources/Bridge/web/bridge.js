@@ -306,7 +306,12 @@ function __bridgeInit(options) {
     if (copy) {
       e.preventDefault();
       const source = copy.dataset.copy ? document.querySelector(copy.dataset.copy) : copy.previousElementSibling;
-      if (source) {
+      if (source?.matches('.doc-mail-body')) {
+        navigator.clipboard.write([new ClipboardItem({
+          'text/html': new Blob([mailHtml(source)], { type: 'text/html' }),
+          'text/plain': new Blob([mailText(source)], { type: 'text/plain' }),
+        })]).then(() => toast('Copied'));
+      } else if (source) {
         const text = source.matches('template') ? source.content.textContent : source.matches('textarea, input') ? source.value : source.innerText;
         navigator.clipboard.writeText(text).then(() => toast('Copied'));
       }
@@ -598,7 +603,24 @@ function __bridgeInit(options) {
     const source = document.getElementById('markdown-source');
     const host = document.querySelector('.bridge-md');
     if (!source || !host || typeof marked === 'undefined') return;
-    host.innerHTML = marked.parse(source.content.textContent, { renderer: quoteRenderer });
+    host.innerHTML = marked.parse(source.content.textContent, { renderer: quoteRenderer, breaks: host.matches('.doc-mail-body') });
+  }
+
+  // ---- mail drafts
+
+  function mailHtml(parent) {
+    const style = `${options.mailFont} line-height: normal; color: rgb(0, 0, 0);`;
+    return [...parent.children].map((element, index, all) => {
+      if (element.tagName === 'BLOCKQUOTE') return `<div style="${style}"><blockquote type="cite">${mailHtml(element)}</blockquote><br></div>`;
+      const blank = index < all.length - 1 ? `<div style="${style}"><br></div>` : '';
+      return `<div style="${style}">${element.tagName === 'P' ? element.innerHTML : element.outerHTML}</div>` + blank;
+    }).join('');
+  }
+
+  function mailText(parent) {
+    return [...parent.children].map((element) => element.tagName === 'BLOCKQUOTE'
+      ? mailText(element).split('\n').map((line) => (line ? '> ' + line : '>')).join('\n')
+      : element.innerText.trim()).join('\n\n');
   }
 
   // ---- quotes: code blocks that show lines from a real file
