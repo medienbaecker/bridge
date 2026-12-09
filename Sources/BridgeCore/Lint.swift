@@ -188,7 +188,7 @@ public struct Lint {
     public func run(file: String, text: String) -> [Finding] {
         switch Kind.of(file) {
         case .md: run(markdown: text, name: (file as NSString).lastPathComponent)
-        case .mail: []
+        case .mail, .diff: []
         default: run(html: text)
         }
     }

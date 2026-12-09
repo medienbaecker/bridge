@@ -34,14 +34,14 @@ wait_ready
 check_json "plain gallery renders every option card" "$(bridge --js "$page" "return document.querySelectorAll('[data-record][data-value]:not(.color)').length")" '.' "3"
 check_json "images loaded" "$(bridge --js "$page" "return [...document.images].every(i => i.complete && i.naturalWidth > 0)")" '.' "true"
 check_json "code is highlighted" "$(bridge --js "$page" "return document.querySelectorAll('.language-php .token').length > 3")" '.' "true"
-check_json "diff lines are marked, one line each" "$(bridge --js "$page" "const pre = document.querySelector('.language-diff').parentElement; const lh = parseFloat(getComputedStyle(pre).lineHeight); const rows = [...document.querySelectorAll('.language-diff > .token.inserted, .language-diff > .token.deleted')].map(t => Math.round(t.getBoundingClientRect().height / lh)); return rows.join(',')")" '.' "1,1"
+check_json "diff lines are marked, one line each" "$(bridge --js "$page" "return [...document.querySelectorAll('.bridge-diff-line')].map(l => l.dataset.type + Math.round(l.getBoundingClientRect().height / parseFloat(getComputedStyle(l.querySelector('.bridge-diff-text')).lineHeight))).join(',')")" '.' "del1,add1"
 check_json "bars have length" "$(bridge --js "$page" "const b = document.querySelectorAll('.bar'); return getComputedStyle(b[0], '::after').width !== getComputedStyle(b[1], '::after').width")" '.' "true"
 sed -i '' 's/listed();<\/code><\/pre>\n/listed();<\/code><\/pre>/' "$page"
 python3 - "$page" <<'PY'
 import sys; p=sys.argv[1]; s=open(p).read(); open(p,'w').write(s.replace('+ $items = $page->children()->listed();', '+ $items = $page->children()->listed()->sortBy(\'date\');'))
 PY
 settle 0.4
-check_json "highlighting survives a patch" "$(bridge --js "$page" "return document.querySelector('.language-diff .token.inserted')?.textContent.includes('sortBy')")" '.' "true"
+check_json "the diff is redrawn after a patch" "$(bridge --js "$page" "return document.querySelector('.bridge-diff [data-type=add]')?.textContent.includes('sortBy')")" '.' "true"
 bridge --snap "$GALLERY/plain.png" >/dev/null
 snap plain "Plain gallery"
 bridge --js "$page" "document.querySelector('#evidence').scrollIntoView(); return 1" >/dev/null

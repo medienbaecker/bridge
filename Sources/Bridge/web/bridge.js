@@ -591,7 +591,7 @@ function __bridgeInit(options) {
 
   function highlight() {
     if (typeof Prism === 'undefined') return;
-    for (const code of document.querySelectorAll('code[class*="language-"]')) {
+    for (const code of document.querySelectorAll('code[class*="language-"]:not(.language-diff)')) {
       if (code.dataset.highlighted === code.textContent) continue;
       const source = code.textContent;
       try { Prism.highlightElement(code, false); } catch (e) { /* an unknown grammar leaves the code plain */ }
@@ -655,8 +655,34 @@ function __bridgeInit(options) {
       const text = reply?.error ?? reply?.text ?? '';
       if (reply?.error && !quoteErrors.has(spec + text)) { quoteErrors.add(spec + text); post('error', { text: `quote ${spec}: ${text}` }); }
       quoted.set(spec, text);
-      if (fillQuote(code, text)) highlight();
+      if (fillQuote(code, text)) { highlight(); diffs(); }
     }));
+  }
+
+  // ---- diffs: unified diffs, drawn next to their source
+
+  const renderedDiffs = new WeakMap();
+
+  function diffs() {
+    const sources = new Set();
+    for (const code of document.querySelectorAll('pre > code.language-diff')) {
+      const pre = code.parentElement;
+      if (!ours(pre) && !pre.closest('[class*="bridge-"]:not(.bridge-md)')) sources.add(pre);
+    }
+    for (const view of document.querySelectorAll('.bridge-diff')) if (!sources.has(view.previousElementSibling)) view.remove();
+    for (const pre of sources) {
+      const source = pre.textContent;
+      let view = pre.nextElementSibling;
+      if (!view?.classList.contains('bridge-diff')) {
+        view = document.createElement('div');
+        view.className = 'bridge-diff';
+        view.addEventListener('click', BridgeDiff.reveal);
+        pre.after(view);
+      }
+      if (renderedDiffs.get(view) === source) continue;
+      view.innerHTML = BridgeDiff.render(source);
+      renderedDiffs.set(view, source);
+    }
   }
 
   // ---- diagrams: mermaid blocks, drawn by Pele next to their source
@@ -779,6 +805,7 @@ function __bridgeInit(options) {
     renderMarkdown();
     quotes();
     highlight();
+    diffs();
     diagrams();
     enhance();
     applyMediaVersions();
@@ -1408,6 +1435,7 @@ function __bridgeInit(options) {
     renderMarkdown();
     await quotes();
     highlight();
+    diffs();
     await diagrams();
     enhance();
     const picture = document.querySelector('.doc-image img');

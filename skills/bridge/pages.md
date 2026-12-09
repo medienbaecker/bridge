@@ -228,8 +228,10 @@ window is still small at full width.
 else: a `pre` says "this is code" to the user, and columns spaced with
 literal spaces break the first time a value gets longer. Aligned data is a table
 (next section). Code blocks with a `language-` class are highlighted (html,
-css, js, php, bash, json, yaml). A unified diff in `language-diff` gets its
-added and removed lines coloured; paste `git diff` output as it is.
+css, js, php, bash, json, yaml). A diff in `language-diff` is drawn as a
+review: files with their counts, line numbers, changed words marked, a long
+changed line shown once with the rest folded. Paste `git diff`, `git show` or
+bare `-`/`+` lines as they are. A diff with nothing around it is a `.diff` file.
 
 ```html
 <pre><code class="language-php">&lt;?php return $page->children()->listed();</code></pre>

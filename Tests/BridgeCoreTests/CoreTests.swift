@@ -23,6 +23,12 @@ import Foundation
     #expect(Lint(kitCSS: "").run(file: "/a/reply.mail.md", text: "Hallo,\n\n> lorem").isEmpty)
 }
 
+@Test func diffsAreTheirOwnKind() {
+    #expect(Kind.of("/a/change.diff") == .diff)
+    #expect(Kind.of("/a/0001-Fix.PATCH") == .diff)
+    #expect(Lint(kitCSS: "").run(file: "/a/change.diff", text: "-<div class=\"lorem\">\n+<div>").isEmpty)
+}
+
 @Test func sidecarPaths() {
     // A record lives in the store, named after its page and keyed by the page's resolved path; a site's by its URL.
     let page = Paths.sidecar(for: "/tmp/x/page.jsx").path

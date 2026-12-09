@@ -9,7 +9,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
         let web = Bundle.module.url(forResource: "web", withExtension: nil)!
         func read(_ name: String) -> String { (try? String(contentsOf: web.appendingPathComponent(name), encoding: .utf8)) ?? "" }
         let css = ["page": read("page.css"), "ui": read("ui.css")]
-        return "const __BRIDGE_CSS = \(JSON.string(css, pretty: false));\n" + read("idiomorph.js") + "\n" + read("marked.js") + "\n" + read("prism.js") + "\n" + read("bridge.js")
+        return "const __BRIDGE_CSS = \(JSON.string(css, pretty: false));\n" + read("idiomorph.js") + "\n" + read("marked.js") + "\n" + read("prism.js") + "\n" + read("diff.js") + "\n" + read("bridge.js")
     }()
     static let pageAPI: String = {
         let web = Bundle.module.url(forResource: "web", withExtension: nil)!
@@ -232,7 +232,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
             lastContent = try? Data(contentsOf: URL(fileURLWithPath: location))
             if versionContent == nil { versionContent = lastContent }
             loadDocument(String(decoding: lastContent ?? Data(), as: UTF8.self))
-        case .md, .mail, .text, .svg, .image:
+        case .md, .mail, .diff, .text, .svg, .image:
             lastContent = try? Data(contentsOf: URL(fileURLWithPath: location))
             if versionContent == nil { versionContent = lastContent }
             loadDocument(wrapped(lastContent))
@@ -698,6 +698,8 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
         case .md:
             let heading = text.split(separator: "\n").first { $0.hasPrefix("# ") }.map { $0.dropFirst(2).trimmingCharacters(in: .whitespaces) } ?? name
             return doc(heading, "\(head("markdown-source"))<div class=\"bridge-md\"></div><template id=\"markdown-source\">\(esc(text))</template>")
+        case .diff:
+            return doc(name, "<div class=\"doc-text-head doc-diff-head\"><button data-copy=\"#text-source\" class=\"primary\">Copy</button></div><pre><code class=\"language-diff\">\(esc(text))</code></pre><template id=\"text-source\">\(esc(text))</template>")
         case .text:
             return doc(name, "\(head("text-source"))<pre class=\"draft doc-text\">\(esc(text))</pre><template id=\"text-source\">\(esc(text))</template>")
         case .mail:

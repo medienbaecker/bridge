@@ -188,6 +188,7 @@ table.data { width: auto; }
 .shots img { box-sizing: border-box; width: 100%; border: 1px solid var(--bridge-line); }
 
 .doc-text-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.doc-diff-head { justify-content: flex-end; }
 .doc-text { font: 13px/1.55 -apple-system, system-ui, sans-serif; }
 .doc-image { text-align: center; }
 .doc-image img { max-width: 100%; height: auto; border-radius: 6px; box-shadow: 0 0 0 1px var(--bridge-line); }
@@ -200,11 +201,6 @@ table.data { width: auto; }
 .token.number, .token.boolean, .token.attr-value, .token.function, .token.class-name { color: color-mix(in srgb, #4078f2 80%, CanvasText); }
 .token.operator, .token.entity, .token.url, .token.variable, .token.deleted { color: color-mix(in srgb, #e45649 80%, CanvasText); }
 .token.important, .token.bold { font-weight: 600; }
-.language-diff > .token.inserted, .language-diff > .token.deleted { display: block; margin: 0 -14px; padding: 0 14px; color: inherit; }
-.language-diff > .token.inserted { background: color-mix(in srgb, #50a14f 14%, transparent); }
-.language-diff > .token.deleted { background: color-mix(in srgb, #e45649 14%, transparent); }
-.language-diff .token.prefix { display: inline; color: var(--bridge-muted); }
-.language-diff .token.coord { color: var(--bridge-muted); }
 
 .bars { display: grid; gap: 6px; }
 .bar { display: grid; grid-template-columns: minmax(80px, 1fr) 4fr auto; gap: 10px; align-items: center; font-size: 12px; }

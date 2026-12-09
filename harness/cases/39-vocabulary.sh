@@ -24,7 +24,7 @@ taught -= {c for c in taught if c.startswith('language-')}
 own = set(re.findall(r'<style>[^<]*?\.(-?[_a-zA-Z][\w-]*)', skill))
 print('taught-not-defined', ' '.join(sorted(taught - css_classes - own)))
 print('defined-not-listed', ' '.join(sorted(public - vocab)))
-print('listed-not-defined', ' '.join(sorted(vocab - css_classes - {'language-'})))
+print('listed-not-defined', ' '.join(sorted(c for c in vocab - css_classes if not c.startswith('language-'))))
 PY
 )
 check "every class the skill's examples use is in page.css" "$(printf '%s' "$report" | awk '/^taught-not-defined/ {$1=""; print substr($0, 2)}')" ""

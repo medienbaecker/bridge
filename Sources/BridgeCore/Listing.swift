@@ -1,7 +1,7 @@
 import Foundation
 
 public enum Kind: String, Codable, Sendable {
-    case html, jsx, md, mail, text, image, svg, pdf, url
+    case html, jsx, md, mail, diff, text, image, svg, pdf, url
 
     public static func of(_ location: String) -> Kind {
         if location.hasPrefix("http://") || location.hasPrefix("https://") { return .url }
@@ -10,6 +10,7 @@ public enum Kind: String, Codable, Sendable {
         case "html", "htm": return .html
         case "jsx", "tsx": return .jsx
         case "md", "markdown": return .md
+        case "diff", "patch": return .diff
         case "svg": return .svg
         case "pdf": return .pdf
         case "png", "jpg", "jpeg", "gif", "webp", "heic", "heif", "tiff", "tif", "bmp", "avif": return .image

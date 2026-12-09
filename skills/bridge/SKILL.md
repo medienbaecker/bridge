@@ -174,6 +174,7 @@ it on the same page.
 | Read pure text (notes, a document that is only prose) | `notes.md` | Rendered as it is, patched in place when you rewrite it. Never for a plan. |
 | Paste a mail into Mail | `reply.mail.md` | Front matter with `to:` and `subject:`, then the body in Markdown: `> ` quotes, `**bold**`, line breaks kept. Shown like a Mail reply; Copy pastes into Mail with real quote bars, in the user's Mail font. |
 | Paste a draft (message, commit text) | `reply.txt` | Shown readably with a word count and a Copy button that yields the file byte for byte. Never `pbcopy`. For a draft with options around it, `draft.html` with `data-copy` (pages.md "Draft"). |
+| See what changed in code or content | `change.diff` (or `.patch`) | `git diff`, `git show`, `git log -p` or `format-patch` output as it is, `git status` lines after it too. Drawn as a review: files, line numbers, changed words marked; Copy yields the file. |
 | Look at one picture | `shot.png` (also jpg, gif, webp, heic, tiff, bmp) | Shown at a sensible size. |
 | Read a PDF | `spec.pdf` | Scrollable. |
 | See how things connect or talk | A `mermaid` block in any page | Laid out and drawn for you, every Mermaid type; never place boxes and arrows by hand. See pages.md "Diagrams". |
@@ -336,7 +337,7 @@ write to a page in their list gets one too, saying it was updated.
 - Embed the real thing wherever it exists: the live site, the actual
   screenshot, the real diff numbers.
 - Absolute paths for local images (`/Users/…/shot.png`), never relative.
-- Any other file (`.log`, `.json`, `.diff`, `.php`) presents as text with a
+- Any other file (`.log`, `.json`, `.php`) presents as text with a
   Copy button.
 - Rewrite the same file; never a new filename for a revision.
 - Cross it when you are done with it.

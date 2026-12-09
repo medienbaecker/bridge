@@ -112,6 +112,63 @@ html[data-bridge-freeze] .bridge-composer { background: transparent; box-shadow:
 }
 
 pre:has(> code.language-mermaid) { display: none; }
+pre:has(> code.language-diff):has(+ .bridge-diff) { display: none; }
+.bridge-diff {
+  --diff-add: color-mix(in srgb, #50a14f 14%, transparent);
+  --diff-add-word: color-mix(in srgb, #50a14f 36%, transparent);
+  --diff-add-ink: color-mix(in srgb, #50a14f 80%, CanvasText);
+  --diff-del: color-mix(in srgb, #e45649 13%, transparent);
+  --diff-del-word: color-mix(in srgb, #e45649 34%, transparent);
+  --diff-del-ink: color-mix(in srgb, #e45649 80%, CanvasText);
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; font: 12px/1.45 ui-monospace, SF Mono, Menlo, monospace; hyphens: manual;
+}
+.bridge-diff ins { text-decoration: none; }
+.bridge-diff-summary, .bridge-diff-commit { font: 13px/1.5 -apple-system, system-ui, sans-serif; }
+.bridge-diff-summary ins, .bridge-diff-count ins { color: var(--diff-add-ink); }
+.bridge-diff-summary del, .bridge-diff-count del { color: var(--diff-del-ink); text-decoration: none; }
+.bridge-diff-commit { display: grid; gap: 2px; }
+.bridge-diff-commit strong { font-size: 15px; }
+.bridge-diff-message { white-space: pre-wrap; }
+.bridge-diff-commit small { color: var(--bridge-muted); }
+.bridge-diff-commit:not(:first-child) { margin-top: 20px; }
+.bridge-diff-file { border: 1px solid var(--bridge-line); border-radius: var(--bridge-radius); overflow: clip; }
+.bridge-diff-file > * { margin: 0; }
+.bridge-diff-file > summary { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; padding: 6px 10px; background: linear-gradient(var(--bridge-panel), var(--bridge-panel)), Canvas; border-bottom: 1px solid var(--bridge-line); font: 600 12px/1.5 -apple-system, system-ui, sans-serif; }
+.bridge-diff-file:not([open]) > summary { border-bottom: 0; }
+.bridge-diff-path { overflow-wrap: anywhere; min-width: 0; }
+.bridge-diff-from { color: var(--bridge-muted); font-weight: 400; }
+.bridge-diff-badge { font-size: 11px; font-weight: 400; color: var(--bridge-muted); border: 1px solid var(--bridge-line); border-radius: 8px; padding: 0 6px; }
+.bridge-diff-count { margin-left: auto; font-weight: 400; font-variant-numeric: tabular-nums; }
+.bridge-diff-hunk { min-height: 1lh; padding: 2px 10px 2px calc(2 * var(--diff-number) + 16px); color: var(--bridge-muted); background: var(--bridge-panel); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bridge-diff-hunk::before { content: "⋯"; display: inline-block; width: 12px; margin-left: -16px; margin-right: 4px; text-align: center; }
+.bridge-diff-line { display: grid; align-items: baseline; grid-template-columns: var(--diff-number) var(--diff-number) 16px minmax(0, 1fr); }
+.bridge-diff-line::before, .bridge-diff-line::after { grid-row: 1; padding-right: 1ch; text-align: right; color: var(--bridge-muted); font-variant-numeric: tabular-nums; user-select: none; -webkit-user-select: none; }
+.bridge-diff-line::before { content: attr(data-old); grid-column: 1; }
+.bridge-diff-line::after { content: attr(data-new); grid-column: 2; }
+.bridge-diff-text { position: relative; grid-row: 1; grid-column: 4; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; padding-right: 10px; }
+.bridge-diff-text::before { position: absolute; top: 0; left: -16px; width: 12px; text-align: center; text-indent: 0; user-select: none; -webkit-user-select: none; color: var(--bridge-muted); }
+.bridge-diff-line[data-type="add"] { background: var(--diff-add); }
+.bridge-diff-line[data-type="add"] .bridge-diff-text::before { content: "+" / "added"; color: var(--diff-add-ink); }
+.bridge-diff-line[data-type="del"] { background: var(--diff-del); }
+.bridge-diff-line[data-type="del"] .bridge-diff-text::before { content: "−" / "removed"; color: var(--diff-del-ink); }
+.bridge-diff-line[data-type="both"] .bridge-diff-text::before { content: "±" / "changed"; }
+.bridge-diff-line[data-type="add"] ins, .bridge-diff-line[data-type="both"] ins { background: var(--diff-add-word); }
+.bridge-diff-line[data-type="del"] del { background: var(--diff-del-word); text-decoration: none; }
+.bridge-diff-line[data-type="both"] del + ins { margin-left: 3px; }
+.bridge-diff-line[data-type="both"] del { background: var(--diff-del-word); text-decoration: line-through; text-decoration-color: var(--diff-del-ink); }
+.bridge-diff-eof { margin-left: 8px; user-select: none; -webkit-user-select: none; white-space: nowrap; font: 10px/1.4 -apple-system, system-ui, sans-serif; color: var(--bridge-muted); border: 1px solid var(--bridge-line); border-radius: 6px; padding: 0 5px; }
+.bridge-diff-file:not(.bridge-diff-prose) .bridge-diff-text { padding-left: 4ch; text-indent: -4ch; }
+.bridge-diff-prose :is(.bridge-diff-text, .bridge-diff-hunk) { font: 13px/1.55 -apple-system, system-ui, sans-serif; }
+.bridge-diff-bare .bridge-diff-line { grid-template-columns: 16px minmax(0, 1fr); }
+.bridge-diff-bare .bridge-diff-line::before, .bridge-diff-bare .bridge-diff-line::after { display: none; }
+.bridge-diff-bare .bridge-diff-text { grid-column: 2; }
+.bridge-diff-bare { padding: 6px 0; }
+.bridge-diff-empty { padding: 8px 10px; color: var(--bridge-muted); font: 12px -apple-system, system-ui, sans-serif; }
+.bridge-diff-other { display: grid; gap: 2px; }
+.bridge-diff-other small { color: var(--bridge-muted); font: 11px -apple-system, system-ui, sans-serif; }
+.bridge-diff-other pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+button.bridge-diff-fold { display: inline; margin: 0 2px; padding: 0 6px; font: 11px/1.4 -apple-system, system-ui, sans-serif; color: var(--bridge-muted); background: none; border: 1px solid var(--bridge-line); border-radius: 8px; vertical-align: 1px; cursor: pointer; }
+button.bridge-diff-fold:is(:hover, :focus-visible) { color: CanvasText; border-color: var(--bridge-muted); }
 .bridge-diagram { margin: 0; --pele-bg: Canvas; --pele-fg: CanvasText; --pele-muted: color-mix(in srgb, CanvasText 60%, Canvas); --pele-line: color-mix(in srgb, CanvasText 45%, Canvas); --pele-surface: color-mix(in srgb, CanvasText 5%, Canvas); --pele-surface-alt: color-mix(in srgb, CanvasText 9%, Canvas); --pele-border: color-mix(in srgb, CanvasText 30%, Canvas); --pele-accent: AccentColor; --pele-error: #d6336c; }
 .bridge-diagram .pele-node.hot > :not(text) { fill: color-mix(in srgb, AccentColor 16%, Canvas); stroke: AccentColor; stroke-width: 1.5; }
 .bridge-diagram .pele-node.hot .pele-label { font-weight: 600; }
