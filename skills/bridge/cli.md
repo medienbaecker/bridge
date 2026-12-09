@@ -42,7 +42,7 @@ presented, one finding per line as `file:line: level: what to do`. Errors
 vocabulary or the shape the word usually wants; a class the page's own
 `<style>` and the kit both define, which lands both on the element (rename
 yours, the message suggests a prefix from the title); text walls: more words
-than the page's pictures carry (about 120 plus 60 per picture, 400 at most), a
+than the page's pictures carry (about 120 plus 60 per picture), a
 block over 40 words, option cards that are only text, and a `.md` plan, review
 or set of questions in prose. Warnings (exit 0): a drawing that is mostly words;
 colours of the page's own with no dark variant, or a colour in a `style`

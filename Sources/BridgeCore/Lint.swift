@@ -119,7 +119,6 @@ public struct Lint {
     static let blockWords = 40
     static let pageWords = 120
     static let wordsPerPicture = 60
-    static let mostWords = 400
     static let cardWords = 15
 
     func textWalls(html: String, lineOf: (Int) -> Int) -> [Finding] {
@@ -165,10 +164,10 @@ public struct Lint {
         let folded = Self.ranges(#"(?is)<details\b[^>]*>(.*?)</details>"#, in: html).map { String(html[$0.inner]).replacingOccurrences(of: #"(?is)<(pre|script|style|svg)\b.*?</\1>"#, with: " ", options: .regularExpression) }
         let total = Self.words(text) + folded.map(Self.words).reduce(0, +)
         let pictures = drawn.count + Self.ranges(#"(?i)<table\b|\blanguage-mermaid\b"#, in: html).count
-        let allowed = min(Self.pageWords + Self.wordsPerPicture * pictures, Self.mostWords)
+        let allowed = Self.pageWords + Self.wordsPerPicture * pictures
         if total > allowed {
             let body = html.range(of: #"(?i)<body\b"#, options: .regularExpression).map { html.distance(from: html.startIndex, to: $0.lowerBound) } ?? 0
-            let what = pictures == 0 ? "\(total) words and nothing drawn" : allowed == Self.mostWords ? "\(total) words, more than anyone reads on one page (\(Self.mostWords) at most)" : "\(total) words for \(pictures) picture\(pictures == 1 ? "" : "s") (a page carries about \(allowed))"
+            let what = pictures == 0 ? "\(total) words and nothing drawn" : "\(total) words for \(pictures) picture\(pictures == 1 ? "" : "s") (a page carries about \(allowed))"
             out.append(Finding(line: lineOf(body), level: .error, text: "\(what): draw it instead (a screenshot of the real thing, before/after, a diagram, bars, a demo they can drive) and cut the words to a line per picture (SKILL.md, Draw it)"))
         }
         out += wordyDrawings(html: html, lineOf: lineOf)

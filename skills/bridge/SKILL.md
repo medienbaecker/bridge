@@ -20,7 +20,7 @@ bridge --read decision.html   # what they answered so far, JSON, returns at once
 The user reads a picture in a second and a paragraph in a minute, and has to
 ask again every time an agent hands them text. So a page is drawn, not
 written, and the lint enforces it: a page carries about 120 words plus 60 per
-picture and never more than 400; a block over 40 words, option cards that are
+picture; a block over 40 words, option cards that are
 only text, and a plan, review or questions page written as `.md` prose are
 errors, and the page is not shown. Words go in a line beside the picture.
 

@@ -263,7 +263,8 @@ private let kitOfShapes = ".options { } .draft { } .bars { } .bar { }"
     #expect(Lint(kitCSS: kitOfShapes).run(html: prose).contains { $0.level == .error && $0.text.hasPrefix("300 words and nothing drawn") })
     #expect(Lint(kitCSS: kitOfShapes).run(html: prose + image).contains { $0.text.hasPrefix("300 words for 1 picture") })
     #expect(!Lint(kitCSS: kitOfShapes).run(html: prose + String(repeating: image, count: 3)).contains { $0.text.contains("300 words") })
-    #expect(Lint(kitCSS: kitOfShapes).run(html: "<body>\n" + String(repeating: para, count: 15) + String(repeating: image, count: 20)).contains { $0.text.hasPrefix("450 words, more than anyone reads") })
+    let item = "<h3>Lorem ipsum dolor sit amet</h3><p>Lorem ipsum dolor sit amet, consectetur adipiscing elit sed.</p>\(image)\(image)\n"
+    #expect(Lint(kitCSS: kitOfShapes).run(html: "<body>\n" + String(repeating: item, count: 50)).isEmpty)
     #expect(Lint(kitCSS: kitOfShapes).run(html: Array(repeating: "lorem", count: 300).joined(separator: " ")).isEmpty)
 }
 
