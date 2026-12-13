@@ -12,6 +12,7 @@
 <div class="bridge-phone-bar">
 <button type="button" class="bridge-phone-glass bridge-phone-toggle" aria-label="Show Sidebar" aria-expanded="false"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16M5.5 8h1.5M5.5 11h1.5"/></svg></button>
 <label class="bridge-phone-search bridge-phone-glass"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" placeholder="Page or project" aria-label="Page or project" autocomplete="off"></label>
+<div class="bridge-phone-undo bridge-phone-glass" role="status"><span></span><button type="button">Undo</button></div>
 </div>
 <nav class="bridge-phone-sidebar bridge-phone-glass" aria-label="Lists">
 <!-- sidebar -->
@@ -32,7 +33,7 @@ const show = () => {
   const current = sections.find((section) => section.dataset.screen === screen) ?? sections[0];
   const query = search.value.trim().toLowerCase();
   for (const section of sections) section.hidden = query ? section.dataset.screen !== 'all' : section !== current;
-  for (const row of document.querySelectorAll('[data-screen="all"] li')) row.hidden = !!query && !row.textContent.toLowerCase().includes(query);
+  for (const row of document.querySelectorAll('[data-screen="all"] li')) row.hidden = !!query && !row.querySelector('a')?.textContent.toLowerCase().includes(query);
   for (const link of document.querySelectorAll('.bridge-phone-sidebar a')) link.toggleAttribute('aria-current', decodeURIComponent(link.hash.slice(1)) === current.dataset.screen);
   localStorage.setItem('screen', current.dataset.screen);
 };
@@ -41,7 +42,14 @@ const mark = () => {
   for (const link of document.querySelectorAll('.bridge-phone-rows a')) link.toggleAttribute('data-opened', link.getAttribute('href') === opened);
 };
 document.addEventListener('click', (event) => {
+  if (swallow) {
+    swallow = false;
+    return event.preventDefault();
+  }
+  const action = event.target.closest('.bridge-phone-cross');
+  if (action) return cross(action.closest('li'));
   const row = event.target.closest('.bridge-phone-rows a');
+  if (row && row.parentElement === revealed) return event.preventDefault(), conceal();
   if (row) localStorage.setItem('opened', row.getAttribute('href'));
 });
 toggle.addEventListener('click', () => open(!root.hasAttribute('data-sidebar')));
@@ -86,9 +94,99 @@ const release = () => {
 };
 document.addEventListener('touchend', release);
 document.addEventListener('touchcancel', release);
+const reveal = 96;
+let swipe = null;
+let revealed = null;
+let swallow = false;
+let leaving = false;
+let pending = false;
+const busy = () => !!swipe?.moving || !!revealed || leaving;
+const resume = () => {
+  if (pending && !busy()) {
+    pending = false;
+    refresh();
+  }
+};
+const conceal = () => {
+  revealed?.querySelector('a').style.removeProperty('translate');
+  revealed = null;
+  resume();
+};
+document.addEventListener('touchstart', (event) => {
+  const item = event.target.closest('.bridge-phone-rows li[data-page]');
+  swallow = !!revealed && item !== revealed;
+  if (swallow) conceal();
+  if (!item || drag || event.touches.length > 1) return;
+  const touch = event.touches[0];
+  swipe = { item, x: touch.clientX, y: touch.clientY, start: item === revealed ? -reveal : 0, offset: 0, moving: false, last: touch.clientX, time: event.timeStamp, speed: 0 };
+  document.addEventListener('touchmove', slide, { passive: false });
+}, { passive: true });
+const slide = (event) => {
+  if (!swipe) return;
+  const touch = event.touches[0];
+  const dx = touch.clientX - swipe.x;
+  if (!swipe.moving) {
+    if (Math.abs(touch.clientY - swipe.y) > Math.abs(dx)) return settle();
+    if (Math.abs(dx) < 8) return;
+    swipe.moving = true;
+    root.setAttribute('data-swiping', '');
+  }
+  event.preventDefault();
+  swipe.offset = Math.min(swipe.start + dx, 0);
+  swipe.speed = (touch.clientX - swipe.last) / Math.max(event.timeStamp - swipe.time, 1);
+  swipe.last = touch.clientX;
+  swipe.time = event.timeStamp;
+  swipe.item.querySelector('a').style.translate = `${swipe.offset}px 0`;
+};
+const settle = () => {
+  if (swipe?.moving) {
+    root.removeAttribute('data-swiping');
+    const { item, offset, speed } = swipe;
+    if (offset < -item.offsetWidth / 2 || (speed < -0.5 && offset < -reveal)) cross(item);
+    else if (offset < -reveal / 2 || (speed < -0.3 && offset < 0)) {
+      if (revealed !== item) conceal();
+      item.querySelector('a').style.translate = `${-reveal}px 0`;
+      revealed = item;
+    } else {
+      item.querySelector('a').style.removeProperty('translate');
+      if (revealed === item) revealed = null;
+    }
+  }
+  swipe = null;
+  document.removeEventListener('touchmove', slide);
+  resume();
+};
+document.addEventListener('touchend', settle);
+document.addEventListener('touchcancel', settle);
+const undo = document.querySelector('.bridge-phone-undo');
+let undoing = null;
+let timer = 0;
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+const post = (page, crossed) => fetch('/cross', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ page, crossed }) })
+  .then((response) => { if (!response.ok) refresh(); }, refresh);
+const cross = (item) => {
+  const crossed = item.dataset.state !== 'crossed';
+  if (revealed === item) revealed = null;
+  leaving = true;
+  item.querySelector('a').style.translate = '-100% 0';
+  item.animate([{ height: `${item.offsetHeight}px` }, { height: '0px' }], { duration: still.matches ? 0 : 250, delay: still.matches ? 0 : 150, easing: 'ease', fill: 'forwards' })
+    .finished.then(() => { leaving = false; resume(); });
+  undo.querySelector('span').textContent = crossed ? 'Crossed off' : 'Uncrossed';
+  undoing = { page: item.dataset.page, crossed };
+  root.setAttribute('data-undo', '');
+  clearTimeout(timer);
+  timer = setTimeout(() => root.removeAttribute('data-undo'), 5000);
+  post(undoing.page, crossed);
+};
+undo.querySelector('button').addEventListener('click', () => {
+  root.removeAttribute('data-undo');
+  if (undoing) post(undoing.page, !undoing.crossed).then(refresh);
+  undoing = null;
+});
 search.addEventListener('input', show);
 addEventListener('hashchange', () => { show(); open(false); });
 const refresh = async () => {
+  if (busy()) return pending = true;
   try {
     const response = await fetch('/', { cache: 'no-store' });
     if (response.status >= 502 && response.status <= 504) return root.setAttribute('data-asleep', 'closed');

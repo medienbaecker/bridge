@@ -9,6 +9,7 @@
   --bridge-phone-sidebar-pressed: #d3d3d8;
   --bridge-phone-column: #f5f5f7;
   --bridge-phone-column-pressed: #dcdce1;
+  --bridge-phone-cross: #8e8e93;
   --bridge-phone-agent-1: #ff2d55;
   --bridge-phone-agent-2: #34c759;
   --bridge-phone-agent-3: #af52de;
@@ -30,6 +31,7 @@
     --bridge-phone-sidebar-pressed: #3d424c;
     --bridge-phone-column: #292a2d;
     --bridge-phone-column-pressed: #434347;
+  --bridge-phone-cross: #636366;
     --bridge-phone-agent-1: #ff375f;
     --bridge-phone-agent-2: #30d158;
     --bridge-phone-agent-3: #bf5af2;
@@ -147,14 +149,18 @@ html:has(.bridge-phone-bar) {
 }
 .bridge-phone-home .bridge-phone-bar::before { background: linear-gradient(transparent, var(--bridge-phone-column) 55%); }
 html:has(.bridge-phone-home) { background: var(--bridge-phone-column); }
-.bridge-phone-search {
+.bridge-phone-search,
+[data-undo] .bridge-phone-undo {
   flex: 1;
   display: flex;
   align-items: center;
-  gap: 8px;
   height: 48px;
-  padding: 0 16px;
   border-radius: 24px;
+  font: 400 17px/1.2 -apple-system, system-ui, sans-serif;
+}
+.bridge-phone-search {
+  gap: 8px;
+  padding: 0 16px;
   color: var(--bridge-phone-secondary);
 }
 .bridge-phone-search input {
@@ -166,10 +172,27 @@ html:has(.bridge-phone-home) { background: var(--bridge-phone-column); }
   outline: 0;
   background: none;
   color: var(--bridge-phone-label);
-  font: 400 17px/1.2 -apple-system, system-ui, sans-serif;
+  font: inherit;
 }
 .bridge-phone-search input::placeholder { color: var(--bridge-phone-secondary); }
 .bridge-phone-search input::-webkit-search-cancel-button { display: none; }
+.bridge-phone-undo { display: none; }
+[data-undo] .bridge-phone-bar > :not(.bridge-phone-undo) { display: none; }
+[data-undo] .bridge-phone-undo { padding-left: 20px; }
+.bridge-phone-undo span {
+  flex: 1;
+  overflow: hidden;
+  color: var(--bridge-phone-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bridge-phone-bar .bridge-phone-undo button {
+  width: auto;
+  padding: 0 20px;
+  background: none;
+  color: AccentColor;
+  font-weight: 600;
+}
 .bridge-phone-list h1 {
   margin: 0;
   padding: 20px max(24px, env(safe-area-inset-left)) 6px;
@@ -257,14 +280,41 @@ html:has(.bridge-phone-home) { background: var(--bridge-phone-column); }
   padding: 0 max(10px, env(safe-area-inset-right)) 16px max(10px, env(safe-area-inset-left));
   list-style: none;
 }
+.bridge-phone-rows li {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+}
+.bridge-phone-cross {
+  appearance: none;
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0 18px;
+  border: 0;
+  background: var(--bridge-phone-cross);
+  text-align: right;
+  color: white;
+  font: 600 15px -apple-system, system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+[data-state="crossed"] .bridge-phone-cross { background: AccentColor; }
+.bridge-phone-rows li:not(:has(> a[style*="translate"])) .bridge-phone-cross { visibility: hidden; }
 .bridge-phone-rows a {
+  position: relative;
+  z-index: 1;
+  background: var(--bridge-phone-column);
+  transition: translate 0.25s ease;
   display: grid;
   grid-template-columns: 1fr auto auto;
   align-items: center;
   column-gap: 8px;
   min-height: 44px;
   padding: 9px 14px;
-  border-radius: 12px;
+}
+[data-swiping] .bridge-phone-rows a { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .bridge-phone-rows a { transition: none; }
 }
 .bridge-phone-rows a:is(:active, [data-opened]) { background: var(--bridge-phone-column-pressed); }
 .bridge-phone-rows b {

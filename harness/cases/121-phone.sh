@@ -72,6 +72,12 @@ check "   its project is in the sidebar" "$(curl -s "$base/" | sed -n '/bridge-p
 bridge --cross "$page" >/dev/null; settle 0.4
 check "   crossed, it stays in All struck through and moves to Earlier" "$(in_screen all '<s>') $(in_screen earlier '<s>')" "1 1"
 check "   and still opens" "$(curl -s -o /dev/null -w '%{http_code}' "$base/p$path")" "200"
-check "10 the app manifest, service worker and icon are served" "$(for f in manifest.webmanifest sw.js bridge/icon.png bridge/phone.css; do curl -s -o /dev/null -w '%{http_code} ' "$base/$f"; done)" "200 200 200 200 "
+cross() { curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data "$(jq -cn --arg p "$1" --argjson c "$2" '{page: $p, crossed: $c}')" "$base/cross"; }
+check "   its row offers Uncross" "$(curl -s "$base/" | grep "href=\"/p$path\"" | grep -c 'aria-label="Uncross ')" "2"
+check "10 the phone uncrosses it" "$(cross "$page" false) $(in_screen all '[^<]') $(in_screen earlier '')" "200 1 0"
+check "   and crosses it again" "$(cross "$page" true) $(in_screen all '<s>')" "200 1"
+check "   a page Bridge doesn't list is refused" "$(cross /etc/hosts true)" "400"
+check "   so is a form post" "$(curl -s -o /dev/null -w '%{http_code}' -X POST --data 'page=x&crossed=true' "$base/cross")" "400"
+check "11 the app manifest, service worker and icon are served" "$(for f in manifest.webmanifest sw.js bridge/icon.png bridge/phone.css; do curl -s -o /dev/null -w '%{http_code} ' "$base/$f"; done)" "200 200 200 200 "
 kill $events 2>/dev/null
 finish

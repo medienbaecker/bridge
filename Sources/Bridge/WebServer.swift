@@ -198,6 +198,8 @@ final class WebServer {
             open(request, connection)
         case ("POST", "/message"):
             message(request, connection)
+        case ("POST", "/cross"):
+            cross(request, connection)
         case ("GET", let path) where path.hasPrefix("/p/"):
             page(String(path.dropFirst(2)), request, connection)
         case ("GET", let path):
@@ -256,6 +258,16 @@ final class WebServer {
             let json = JSONSerialization.isValidJSONObject(reply) ? (try? JSONSerialization.data(withJSONObject: reply)) : nil
             self?.respond(connection, 200, "application/json", json ?? Data("{\"value\":null}".utf8))
         }
+    }
+
+    private func cross(_ request: Request, _ connection: NWConnection) {
+        guard request.headers["content-type"]?.hasPrefix("application/json") == true,
+              let body = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any],
+              let location = body["page"] as? String, let crossed = body["crossed"] as? Bool, served(location) else {
+            return respond(connection, 400, "text/plain", Data("Bad request".utf8))
+        }
+        model.cross([location], crossed)
+        respond(connection, 200, "application/json", Data("{}".utf8))
     }
 
     private func page(_ location: String, _ request: Request, _ connection: NWConnection) {
@@ -380,7 +392,9 @@ final class WebServer {
             let spoken = ["unread", "sent"].contains(state) ? "<i class=\"bridge-phone-hidden\">, \(state)</i>" : ""
             let agent = entry.session.isEmpty ? 0 : Model.colourIndex(of: entry.session) + 1
             let project = subtitle ? "<span>\(Self.escape(names[entry.project] ?? model.name(ofProject: entry.project)))</span>" : ""
-            return "<li data-state=\"\(state)\"><a href=\"\(Self.escape(Self.url("/p" + entry.location)))\"><b>\(title)</b>\(spoken)<em data-agent=\"\(agent)\"></em><time>\(SidebarController.ago(entry.presentedAt))</time>\(project)</a></li>"
+            let verb = entry.crossed ? "Uncross" : "Cross off"
+            let action = "<button type=\"button\" class=\"bridge-phone-cross\" tabindex=\"-1\" aria-label=\"\(verb) \(Self.escape(entry.title))\">\(verb)</button>"
+            return "<li data-state=\"\(state)\" data-page=\"\(Self.escape(entry.location))\"><a href=\"\(Self.escape(Self.url("/p" + entry.location)))\"><b>\(title)</b>\(spoken)<em data-agent=\"\(agent)\"></em><time>\(SidebarController.ago(entry.presentedAt))</time>\(project)</a>\(action)</li>"
         }
         func link(_ item: (id: String, scope: Scope, icon: String)) -> String {
             let count = ScopeCell.count(of: item.scope, model: model)
