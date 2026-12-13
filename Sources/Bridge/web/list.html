@@ -38,9 +38,11 @@ const show = () => {
   for (const link of document.querySelectorAll('.bridge-phone-sidebar a')) link.toggleAttribute('aria-current', decodeURIComponent(link.hash.slice(1)) === current.dataset.screen);
   localStorage.setItem('screen', current.dataset.screen);
 };
-const mark = () => {
-  const opened = localStorage.getItem('opened');
+const deselect = () => {
+  const opened = sessionStorage.getItem('opened');
+  sessionStorage.removeItem('opened');
   for (const link of document.querySelectorAll('.bridge-phone-rows a')) link.toggleAttribute('data-opened', link.getAttribute('href') === opened);
+  setTimeout(() => { for (const link of document.querySelectorAll('[data-opened]')) link.removeAttribute('data-opened'); }, 150);
 };
 document.addEventListener('click', (event) => {
   if (swallow) {
@@ -54,8 +56,8 @@ document.addEventListener('click', (event) => {
   const row = event.target.closest('.bridge-phone-rows a');
   if (row && row.parentElement === revealed) return event.preventDefault(), conceal();
   if (!row) return;
-  localStorage.setItem('opened', row.getAttribute('href'));
-  mark();
+  sessionStorage.setItem('opened', row.getAttribute('href'));
+  row.setAttribute('data-opened', '');
   row.setAttribute('data-loading', '');
 });
 toggle.addEventListener('click', () => open(!root.hasAttribute('data-sidebar')));
@@ -228,17 +230,18 @@ const refresh = async () => {
     const html = await response.clone().text();
     caches.open('bridge-phone').then((cache) => cache.put('/', response));
     const next = new DOMParser().parseFromString(html, 'text/html');
+    const lit = document.querySelector('.bridge-phone-rows [data-opened]')?.getAttribute('href');
+    for (const link of next.querySelectorAll('.bridge-phone-rows a')) link.toggleAttribute('data-opened', link.getAttribute('href') === lit);
     sidebar.innerHTML = next.querySelector('.bridge-phone-sidebar').innerHTML;
     for (const section of document.querySelectorAll('[data-screen]')) section.remove();
     scrim.after(...next.querySelectorAll('[data-screen]'));
     root.removeAttribute('data-asleep');
-    mark();
     show();
   } catch {
     root.setAttribute('data-asleep', 'asleep');
   }
 };
-mark();
+deselect();
 show();
 refresh();
 setInterval(() => { if (root.hasAttribute('data-asleep')) refresh(); }, 10000);
@@ -249,7 +252,7 @@ events.onopen = () => { if (connected) refresh(); connected = true; };
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
 addEventListener('pageshow', (event) => {
   for (const row of document.querySelectorAll('[data-loading]')) row.removeAttribute('data-loading');
-  if (event.persisted) { mark(); refresh(); }
+  if (event.persisted) { deselect(); refresh(); }
 });
 navigator.serviceWorker?.register('/sw.js');
 </script>
