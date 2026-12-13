@@ -1,6 +1,6 @@
 function __bridgeInit(options) {
   if (globalThis.__bridge) return;
-  const handler = window.webkit.messageHandlers.bridge;
+  const handler = window.webkit?.messageHandlers?.bridge ?? globalThis.__bridgeRemote;
   const post = (type, data = {}) => handler.postMessage({ type, ...data });
 
   // A frame from another origin cannot read its own iframe element, so it asks
@@ -747,7 +747,8 @@ function __bridgeInit(options) {
   function mediaPath(url) {
     try {
       const u = new URL(url, document.baseURI);
-      return u.protocol === 'file:' || u.protocol === 'bridge-file:' ? decodeURIComponent(u.pathname) : null;
+      if (u.protocol === 'file:' || u.protocol === 'bridge-file:') return decodeURIComponent(u.pathname);
+      return handler === globalThis.__bridgeRemote && u.origin === location.origin && !/^\/(p|bridge)\//.test(u.pathname) ? decodeURIComponent(u.pathname) : null;
     } catch (e) { return null; }
   }
 
@@ -841,7 +842,7 @@ function __bridgeInit(options) {
   const nth = (el) => (el.parentElement ? [...el.parentElement.children].filter((c) => c.localName === el.localName).indexOf(el) : 0);
 
   const pins = { list: [], els: new Map(), boxes: new Map(), drafts: {}, pending: null, dragging: null, mode: null };
-  const furniture = (el) => !!el?.closest?.('.bridge-pin, .bridge-composer, .bridge-box, .bridge-agents');
+  const furniture = (el) => !!el?.closest?.('.bridge-pin, .bridge-composer, .bridge-box, .bridge-agents, .bridge-phone-bar, .bridge-phone-banner');
   const within = (value, least, most) => Math.min(Math.max(value, least), most);
 
   pins.anchor = function (x, y) {
@@ -1356,6 +1357,7 @@ function __bridgeInit(options) {
 
   globalThis.__bridge = {
     patch,
+    apply,
     anchor: (x, y) => pins.anchor(x, y),
     pins: (list) => pins.set(list),
     pinning: (on) => pins.mode.turn(on),

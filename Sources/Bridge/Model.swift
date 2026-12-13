@@ -50,6 +50,7 @@ final class Model {
     var inWindows: () -> Set<String> = { [] }
     var waiters: [Waiter] = []
     var agents: [String: ClaudeSessions.Live] = [:]
+    var webServer: WebServer?
 
     func life(of session: String) -> ClaudeSessions.Life { ClaudeSessions.life(of: session, in: agents) }
 
@@ -64,7 +65,9 @@ final class Model {
         switch scope {
         case .waiting: return all.filter(waits)
         case .all: return all.filter { !$0.crossed } + (showCrossed ? all.filter { $0.crossed } : [])
-        case .earlier: return all.filter { quietProjects().contains($0.project) }
+        case .earlier:
+            let quiet = Set(quietProjects())
+            return all.filter { quiet.contains($0.project) }
         case .project(let p): return all.filter { $0.project == p && !$0.crossed } + (showCrossed ? all.filter { $0.project == p && $0.crossed } : [])
         }
     }
@@ -145,6 +148,7 @@ final class Model {
         try? listing.save()
         saves += 1
         watchForUpdates()
+        webServer?.listChanged()
         onChange()
         closeUnused()
     }
@@ -246,7 +250,7 @@ final class Model {
     }
 
     func closeUnused() {
-        let held = inWindows().union([selected].compactMap { $0 })
+        let held = inWindows().union([selected].compactMap { $0 }).union(webServer?.held ?? [])
         let kept = recent.filter { !held.contains($0) && listing.entry($0)?.crossed != true }.prefix(Self.keptPages)
         for location in pages.keys where !held.contains(location) && !kept.contains(location) { close(location) }
         recent.removeAll { pages[$0] == nil }
@@ -485,7 +489,11 @@ final class Model {
     static let agentColours: [NSColor] = [.systemPink, .systemGreen, .systemPurple, .systemTeal, .systemRed, .systemIndigo, .systemMint, .systemBrown]
 
     static func colour(of session: String) -> NSColor {
-        agentColours[session.utf8.reduce(0) { ($0 &* 31 &+ Int($1)) & 0xFFFF } % agentColours.count]
+        agentColours[colourIndex(of: session)]
+    }
+
+    static func colourIndex(of session: String) -> Int {
+        session.utf8.reduce(0) { ($0 &* 31 &+ Int($1)) & 0xFFFF } % agentColours.count
     }
 
 

@@ -72,6 +72,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
         do { self.sidecar = try Sidecar.load(sidecarURL) } catch { self.sidecar = Sidecar(); self.unreadable = error }
         self.title = model.listing.entry(location)?.title ?? BridgeEntry.defaultTitle(location)
         let config = WKWebViewConfiguration()
+        config.mediaTypesRequiringUserActionForPlayback = []
         config.preferences.setValue(true, forKey: "developerExtrasEnabled")
         config.preferences.setValue(true, forKey: "allowFileAccessFromFileURLs")
         // For pages without a charset.
@@ -83,6 +84,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
         }
         webView = PageWebView(frame: .zero, configuration: config)
         webView.isInspectable = true
+        webView.allowsMagnification = true
         super.init()
         installScripts()
         config.userContentController.addScriptMessageHandler(self, contentWorld: Page.world, name: "bridge")
@@ -140,7 +142,9 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
             changed[path] = String(Int(now.timeIntervalSince1970 * 1000))
         }
         watch()
-        if !changed.isEmpty { call("__bridge.refreshMedia(changed)", ["changed": changed]) }
+        guard !changed.isEmpty else { return }
+        call("__bridge.refreshMedia(changed)", ["changed": changed])
+        model.webServer?.tell(location, "__bridge.refreshMedia(changed)", ["changed": changed])
     }
 
     func installScripts() {
@@ -167,12 +171,16 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
     }
 
     var bannerText: String? {
-        if let unreadable { return "Nothing here will be saved: \(unreadable)" }
-        if missing { return "This page's file is gone: \(location). What was answered is kept." }
-        if let v = viewingVersion {
+        if let v = viewingVersion, unreadable == nil, !missing {
             let when = sidecar.history.first { $0.n == v }.map { Self.clock.string(from: $0.at) } ?? ""
             return "Version \(v) of \(sidecar.version), as it was at \(when). Read-only; ⌘] goes forward."
         }
+        return currentBanner
+    }
+
+    var currentBanner: String? {
+        if let unreadable { return "Nothing here will be saved: \(unreadable)" }
+        if missing { return "This page's file is gone: \(location). What was answered is kept." }
         if let undelivered { return undelivered }
         if let n = note ?? changeSummary { return [n, moved].compactMap { $0 }.joined(separator: " · ") }
         if let moved { return moved }
@@ -194,6 +202,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
             guard ground == sidecar.presented?.ground, count != commitsSince else { return }
             commitsSince = count
             model.onChange()
+            showBanner()
         }
     }
 
@@ -296,18 +305,23 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
         if kind == .jsx {
             if let data = try? Data(contentsOf: Paths.dataFile(for: location)), data != lastData {
                 lastData = data
-                if !buildFailed { call("__bridge.setData(json)", ["json": String(decoding: data, as: UTF8.self)]) }
+                if !buildFailed {
+                    call("__bridge.setData(json)", ["json": String(decoding: data, as: UTF8.self)])
+                    model.webServer?.tell(location, "__bridge.setData(json)", ["json": String(decoding: data, as: UTF8.self)])
+                }
             }
             if let data = try? Data(contentsOf: URL(fileURLWithPath: location)), data != lastContent {
                 lastContent = data
                 load()
+                model.webServer?.reload(location)
             }
             return
         }
-        if kind == .pdf { load(); return }
+        if kind == .pdf { load(); model.webServer?.reload(location); return }
         guard kind.isDocument, kind != .jsx, let data = try? Data(contentsOf: URL(fileURLWithPath: location)), data != lastContent else { return }
         let previous = lastContent
         lastContent = data
+        model.webServer?.rewritten(self, from: previous)
         guard viewingVersion == nil else { return }
         var html = kind == .html ? String(decoding: data, as: UTF8.self) : wrapped(data)
         var before = kind == .html ? String(decoding: previous ?? Data(), as: UTF8.self) : wrapped(previous)
@@ -331,31 +345,44 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
     // MARK: Messages from the page
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping @MainActor (Any?, String?) -> Void) {
-        guard let body = message.body as? [String: Any], let type = body["type"] as? String else { replyHandler(nil, "bad message"); return }
+        guard let body = message.body as? [String: Any] else { replyHandler(nil, "bad message"); return }
+        handle(body, frame: message.frameInfo, replyHandler: replyHandler)
+    }
+
+    var origin: String?
+
+    var shownVersion: Int? { origin == nil ? viewingVersion : nil }
+
+    func handle(_ body: [String: Any], frame: WKFrameInfo?, client: String? = nil, replyHandler: @escaping @MainActor (Any?, String?) -> Void) {
+        guard let type = body["type"] as? String else { replyHandler(nil, "bad message"); return }
+        origin = client
+        defer { origin = nil }
         switch type {
         case "ready":
-            ready = true
-            pinning = false
-            let classes = body["classes"] as? [String: Any]
-            unknownClasses = (classes?["unknown"] as? [String]) ?? []
-            collidingClasses = (classes?["both"] as? [String]) ?? []
-            if let t = body["title"] as? String, !t.isEmpty, viewingVersion == nil, !buildFailed, !preview { title = t; model.setTitle(t, for: location) }
-            checkFrames()
+            if client == nil {
+                ready = true
+                pinning = false
+                let classes = body["classes"] as? [String: Any]
+                unknownClasses = (classes?["unknown"] as? [String]) ?? []
+                collidingClasses = (classes?["both"] as? [String]) ?? []
+                if let t = body["title"] as? String, !t.isEmpty, viewingVersion == nil, !buildFailed, !preview { title = t; model.setTitle(t, for: location) }
+                checkFrames()
+            }
             fallthrough
         case "shape":
             if !preview, viewingVersion == nil, !buildFailed, !missing, let shape = body["shape"] as? String {
                 applyShape(shape, questions: body["questions"] as? [String] ?? [], api: body["api"] as? [String] ?? [])
             }
-            replyHandler(readyPayload(), nil)
+            replyHandler(readyPayload(viewing: shownVersion), nil)
         case "frame-ready":
-            if !message.frameInfo.isMainFrame {
-                frames.removeAll { $0.request.url == message.frameInfo.request.url }
-                frames.append(message.frameInfo)
-                for d in drives.values { call("__bridge.drive(prop, value, target)", d, in: message.frameInfo) }
+            if let frame, !frame.isMainFrame {
+                frames.removeAll { $0.request.url == frame.request.url }
+                frames.append(frame)
+                for d in drives.values { call("__bridge.drive(prop, value, target)", d, in: frame) }
             }
             replyHandler(nil, nil)
         case "frame-links":
-            if !message.frameInfo.isMainFrame, let url = Self.document(message.frameInfo.request.url) {
+            if let frame, !frame.isMainFrame, let url = Self.document(frame.request.url) {
                 frameLinks[url] = Links(rawValue: body["links"] as? String ?? "") ?? .external
             }
             replyHandler(nil, nil)
@@ -380,7 +407,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
             case .failure(let f): replyHandler(["error": f.message], nil)
             }
         case "pele":
-            webView.evaluateJavaScript(Page.pele, in: message.frameInfo, in: Page.world) { _ in replyHandler(nil, nil) }
+            webView.evaluateJavaScript(Page.pele, in: frame, in: Page.world) { _ in replyHandler(nil, nil) }
         case "size":
             if kind == .image, !preview, let w = body["width"] as? Int, let h = body["height"] as? Int {
                 title = "\((location as NSString).lastPathComponent) · \(w)×\(h)"
@@ -479,16 +506,16 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
         }
     }
 
-    func readyPayload() -> [String: Any] {
+    func readyPayload(viewing: Int?) -> [String: Any] {
         var answers = sidecar.answers
-        if let v = viewingVersion, let h = sidecar.history.first(where: { $0.n == v }) { answers = Sidecar.own(h) }
+        if let v = viewing, let h = sidecar.history.first(where: { $0.n == v }) { answers = Sidecar.own(h) }
         var previous: [String: JSONValue]? = nil
-        if viewingVersion == nil, sidecar.version > 1, let last = sidecar.history.last { previous = Sidecar.own(last) }
+        if viewing == nil, sidecar.version > 1, let last = sidecar.history.last { previous = Sidecar.own(last) }
         return [
             "answers": any(.object(answers)),
             "previous": previous.map { any(.object($0)) } ?? NSNull(),
             "status": sidecar.status,
-            "readOnly": viewingVersion != nil || unreadable != nil || missing,
+            "readOnly": viewing != nil || unreadable != nil || missing,
             "version": sidecar.version,
             "proposed": any(.object(sidecar.proposed)),
             "pins": pinsJSON(),
@@ -505,13 +532,13 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
     /// Defaults are kept apart from the user's own answers and never change the
     /// status, so opening a page alone records nothing.
     func propose(_ values: [String: JSONValue]) {
-        guard viewingVersion == nil, values != sidecar.proposed else { return }
+        guard shownVersion == nil, values != sidecar.proposed else { return }
         sidecar.proposed = values
         save()
     }
 
     func record(_ key: String, _ value: JSONValue) {
-        guard viewingVersion == nil else { return }
+        guard shownVersion == nil else { return }
         note = nil
         sidecar.answers[key] = value
         if key == "text" { nameDraft() }
@@ -543,7 +570,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
     }
 
     func clear(_ key: String) {
-        guard viewingVersion == nil, sidecar.answers.removeValue(forKey: key) != nil else { return }
+        guard shownVersion == nil, sidecar.answers.removeValue(forKey: key) != nil else { return }
         if key == "text" { nameDraft() }
         note = nil
         reopen()
@@ -563,7 +590,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
     }
 
     func send() {
-        guard viewingVersion == nil else { return }
+        guard shownVersion == nil else { return }
         if pinning { togglePinning() }
         sidecar.status = "sent"
         sidecar.sentAt = Date()
@@ -866,6 +893,19 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
         lastWritten = data
         try? data.write(to: sidecarURL, options: .atomic)
         model.deliver(self)
+        share()
+    }
+
+    func share() {
+        guard let server = model.webServer, kind != .url else { return }
+        if origin != nil, ready { call("__bridge.apply(payload)", ["payload": readyPayload(viewing: viewingVersion)]) }
+        server.tell(location, "__bridge.apply(payload)", ["payload": readyPayload(viewing: nil)], except: origin)
+        showBanner()
+        server.listChanged()
+    }
+
+    func showBanner() {
+        model.webServer?.tell(location, "__bridgePhone.show(banner)", ["banner": currentBanner ?? ""])
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

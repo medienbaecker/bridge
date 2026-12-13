@@ -1,0 +1,9 @@
+{
+  "name": "Bridge",
+  "short_name": "Bridge",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f2f2f7",
+  "icons": [{ "src": "/bridge/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }]
+}

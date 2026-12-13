@@ -34,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         let remembered = Model.remembered("selected") as? String
         model.selected = model.listing.bridges.contains { $0.location == remembered } ? remembered : nil
         model.settleSelection()
+        Settings.applyServing(model)
         model.changed()
         model.sweepPictures()
         if ProcessInfo.processInfo.environment["BRIDGE_LAUNCH_HIDDEN"] == nil { window.restoreWindows() }

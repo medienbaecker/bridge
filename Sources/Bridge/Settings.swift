@@ -26,6 +26,31 @@ enum Settings {
         set { Model.remember(newValue, "updateNotices") }
     }
 
+    static var serves: Bool {
+        get { ProcessInfo.processInfo.environment["BRIDGE_SERVE_PORT"] != nil || Model.remembered("serves") as? Bool ?? false }
+        set { Model.remember(newValue, "serves") }
+    }
+
+    static var servePort: UInt16? {
+        ProcessInfo.processInfo.environment["BRIDGE_SERVE_PORT"].flatMap(UInt16.init) ?? servedPort
+    }
+
+    static var servedPort: UInt16? {
+        get { (Model.remembered("servedPort") as? Int).flatMap(UInt16.init(exactly:)) }
+        set { Model.remember(newValue.map { Int($0) }, "servedPort") }
+    }
+
+    static func applyServing(_ model: Model) {
+        guard serves != (model.webServer != nil) else { return }
+        if serves {
+            model.webServer = WebServer(model: model)
+            model.webServer?.start()
+        } else {
+            model.webServer?.stop()
+            model.webServer = nil
+        }
+    }
+
     static var appearance: String {
         get { Model.remembered("appearance") as? String ?? "System" }
         set { Model.remember(newValue, "appearance"); applyAppearance() }
@@ -49,6 +74,12 @@ final class SettingsWindow: NSWindowController {
     let sound = NSButton(checkboxWithTitle: "Sound when a bridge arrives", target: nil, action: nil)
     let updates = NSButton(checkboxWithTitle: "Tell me when a page is updated", target: nil, action: nil)
     let appearance = NSPopUpButton()
+    let serve = NSButton(checkboxWithTitle: "Serve pages to other devices", target: nil, action: nil)
+    let served = {
+        let hint = SettingsWindow.hint("")
+        hint.isSelectable = true
+        return hint
+    }()
     let loginError = SettingsWindow.hint("")
     let denied = NSStackView()
     var grid: NSGridView!
@@ -78,6 +109,10 @@ final class SettingsWindow: NSWindowController {
         appearance.selectItem(withTitle: Settings.appearance)
         appearance.target = self
         appearance.action = #selector(chooseAppearance)
+        serve.state = Settings.serves ? .on : .off
+        serve.target = self
+        serve.action = #selector(toggleServe)
+        NotificationCenter.default.addObserver(self, selector: #selector(updateServed), name: WebServer.ready, object: nil)
         let separator = NSBox()
         separator.boxType = .separator
 
@@ -101,6 +136,8 @@ final class SettingsWindow: NSWindowController {
             [NSGridCell.emptyContentView, updates],
             [NSGridCell.emptyContentView, denied],
             [label("Appearance:"), appearance],
+            [label("Other devices:"), serve],
+            [NSGridCell.emptyContentView, served],
         ])
         self.grid = grid
         grid.cell(for: loginError)?.row?.isHidden = true
@@ -117,7 +154,8 @@ final class SettingsWindow: NSWindowController {
         grid.row(at: 4).bottomPadding = 6
         grid.row(at: 7).topPadding = 6
         grid.row(at: 10).topPadding = 6
-        for row in [1, 3, 6] { grid.row(at: row).topPadding = -4 }
+        grid.row(at: 11).topPadding = 6
+        for row in [1, 3, 6, 12] { grid.row(at: row).topPadding = -4 }
         grid.translatesAutoresizingMaskIntoConstraints = false
         let content = NSView()
         content.addSubview(grid)
@@ -132,6 +170,7 @@ final class SettingsWindow: NSWindowController {
         window.contentView = content
         NotificationCenter.default.addObserver(self, selector: #selector(updateLogin), name: NSWindow.didBecomeKeyNotification, object: window)
         updateLogin()
+        updateServed()
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -143,6 +182,7 @@ final class SettingsWindow: NSWindowController {
             window.setFrameOrigin(NSPoint(x: screen.midX - window.frame.width / 2, y: screen.midY - window.frame.height / 2))
         }
         updateLogin()
+        updateServed()
         Task { show(denied, await Notify.denied()) }
         super.showWindow(sender)
         window?.makeFirstResponder(nil)
@@ -167,6 +207,24 @@ final class SettingsWindow: NSWindowController {
     @objc func chooseEnded() { Settings.endedAfter = Settings.endedChoices[ended.indexOfSelectedItem].seconds }
     @objc func toggleSound() { Settings.arrivalSound = sound.state == .on }
     @objc func toggleUpdates() { Settings.updateNotices = updates.state == .on }
+    @objc func toggleServe() {
+        Settings.serves = serve.state == .on
+        if let model = (NSApp.delegate as? AppDelegate)?.model { Settings.applyServing(model) }
+        updateServed()
+    }
+
+    @objc func updateServed() {
+        let server = (NSApp.delegate as? AppDelegate)?.model.webServer
+        switch server?.tailnet {
+        case .serving(let address): served.stringValue = address
+        case .missing: served.stringValue = "Needs Tailscale on this Mac and on your phone."
+        case .stopped: served.stringValue = "Start Tailscale on this Mac, then turn this off and on."
+        case .taken: served.stringValue = "Tailscale already serves something else at this Mac's address."
+        case .failed(let reason): served.stringValue = "Tailscale couldn’t serve the pages: \(reason)"
+        case nil: served.stringValue = server?.port.map { "At http://localhost:\($0)" } ?? ""
+        }
+        show(served, server != nil)
+    }
     @objc func chooseAppearance() { Settings.appearance = appearance.titleOfSelectedItem ?? "System" }
 
     @objc func toggleLogin() {

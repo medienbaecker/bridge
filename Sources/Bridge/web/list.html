@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<!-- head -->
+<title>Bridge</title>
+</head>
+<body class="bridge-phone-home">
+<div class="bridge-phone-asleep"><div class="bridge-phone-glass"><svg viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></div><b data-why="asleep">The Mac is asleep</b><span data-why="asleep">Pages come back when it wakes.</span><b data-why="closed">Bridge isn’t open on the Mac</b><span data-why="closed">Pages come back when it opens.</span></div>
+<div class="bridge-phone-bar">
+<button type="button" class="bridge-phone-glass bridge-phone-toggle" aria-label="Show Sidebar" aria-expanded="false"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16M5.5 8h1.5M5.5 11h1.5"/></svg></button>
+<label class="bridge-phone-search bridge-phone-glass"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" placeholder="Page or project" aria-label="Page or project" autocomplete="off"></label>
+</div>
+<nav class="bridge-phone-sidebar bridge-phone-glass" aria-label="Lists">
+<!-- sidebar -->
+</nav>
+<div class="bridge-phone-scrim"></div>
+<!-- lists -->
+<script>
+const root = document.documentElement;
+const toggle = document.querySelector('.bridge-phone-toggle');
+const search = document.querySelector('.bridge-phone-search input');
+const open = (shown) => {
+  root.toggleAttribute('data-sidebar', shown);
+  toggle.setAttribute('aria-expanded', shown);
+};
+const show = () => {
+  const screen = decodeURIComponent(location.hash.slice(1)) || localStorage.getItem('screen') || 'waiting';
+  const sections = [...document.querySelectorAll('[data-screen]')];
+  const current = sections.find((section) => section.dataset.screen === screen) ?? sections[0];
+  const query = search.value.trim().toLowerCase();
+  for (const section of sections) section.hidden = query ? section.dataset.screen !== 'all' : section !== current;
+  for (const row of document.querySelectorAll('[data-screen="all"] li')) row.hidden = !!query && !row.textContent.toLowerCase().includes(query);
+  for (const link of document.querySelectorAll('.bridge-phone-sidebar a')) link.toggleAttribute('aria-current', decodeURIComponent(link.hash.slice(1)) === current.dataset.screen);
+  localStorage.setItem('screen', current.dataset.screen);
+};
+const mark = () => {
+  const opened = localStorage.getItem('opened');
+  for (const link of document.querySelectorAll('.bridge-phone-rows a')) link.toggleAttribute('data-opened', link.getAttribute('href') === opened);
+};
+document.addEventListener('click', (event) => {
+  const row = event.target.closest('.bridge-phone-rows a');
+  if (row) localStorage.setItem('opened', row.getAttribute('href'));
+});
+toggle.addEventListener('click', () => open(!root.hasAttribute('data-sidebar')));
+document.querySelector('.bridge-phone-scrim').addEventListener('click', () => open(false));
+const sidebar = document.querySelector('.bridge-phone-sidebar');
+const scrim = document.querySelector('.bridge-phone-scrim');
+let drag = null;
+document.addEventListener('touchstart', (event) => {
+  const touch = event.touches[0];
+  const shown = root.hasAttribute('data-sidebar');
+  if (event.touches.length > 1 || (!shown && touch.clientX > 30)) return;
+  drag = { x: touch.clientX, y: touch.clientY, shown, moving: false, width: sidebar.offsetLeft + sidebar.offsetWidth, progress: +shown, last: touch.clientX, time: event.timeStamp, speed: 0 };
+  document.addEventListener('touchmove', move, { passive: false });
+}, { passive: true });
+const move = (event) => {
+  if (!drag) return;
+  const touch = event.touches[0];
+  const dx = touch.clientX - drag.x;
+  if (!drag.moving) {
+    if (Math.abs(touch.clientY - drag.y) > Math.abs(dx)) { drag = null; return; }
+    if (Math.abs(dx) < 8) return;
+    drag.moving = true;
+    root.setAttribute('data-dragging', '');
+  }
+  event.preventDefault();
+  drag.progress = Math.min(Math.max(+drag.shown + dx / drag.width, 0), 1);
+  drag.speed = (touch.clientX - drag.last) / Math.max(event.timeStamp - drag.time, 1);
+  drag.last = touch.clientX;
+  drag.time = event.timeStamp;
+  sidebar.style.translate = `${(drag.progress - 1) * drag.width}px 0`;
+  scrim.style.opacity = drag.progress;
+};
+const release = () => {
+  if (drag?.moving) {
+    root.removeAttribute('data-dragging');
+    sidebar.style.translate = '';
+    scrim.style.opacity = '';
+    open(Math.abs(drag.speed) > 0.3 ? drag.speed > 0 : drag.progress > 0.5);
+  }
+  drag = null;
+  document.removeEventListener('touchmove', move);
+};
+document.addEventListener('touchend', release);
+document.addEventListener('touchcancel', release);
+search.addEventListener('input', show);
+addEventListener('hashchange', () => { show(); open(false); });
+const refresh = async () => {
+  try {
+    const response = await fetch('/', { cache: 'no-store' });
+    if (response.status >= 502 && response.status <= 504) return root.setAttribute('data-asleep', 'closed');
+    if (location.pathname !== '/') return location.reload();
+    const html = await response.clone().text();
+    caches.open('bridge-phone').then((cache) => cache.put('/', response));
+    const next = new DOMParser().parseFromString(html, 'text/html');
+    sidebar.innerHTML = next.querySelector('.bridge-phone-sidebar').innerHTML;
+    for (const section of document.querySelectorAll('[data-screen]')) section.remove();
+    scrim.after(...next.querySelectorAll('[data-screen]'));
+    root.removeAttribute('data-asleep');
+    mark();
+    show();
+  } catch {
+    root.setAttribute('data-asleep', 'asleep');
+  }
+};
+mark();
+show();
+refresh();
+setInterval(() => { if (root.hasAttribute('data-asleep')) refresh(); }, 10000);
+const events = new EventSource('/events?page=&client=' + crypto.randomUUID());
+events.onmessage = refresh;
+let connected = false;
+events.onopen = () => { if (connected) refresh(); connected = true; };
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
+addEventListener('pageshow', (event) => { if (event.persisted) { mark(); refresh(); } });
+navigator.serviceWorker?.register('/sw.js');
+</script>
+</body>
+</html>
