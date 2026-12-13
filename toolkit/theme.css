@@ -29,7 +29,7 @@ html, body {
   color: CanvasText;
   -webkit-font-smoothing: antialiased;
 }
-#root { padding: 28px 32px 48px; max-width: 880px; }
+#root { max-width: 880px; }
 table[data-bridge-wide] { display: block; overflow-x: auto; }
 [data-record][data-value] {
   cursor: default;
