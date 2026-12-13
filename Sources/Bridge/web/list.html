@@ -12,6 +12,7 @@
 <div class="bridge-phone-bar">
 <button type="button" class="bridge-phone-glass bridge-phone-toggle" aria-label="Show Sidebar" aria-expanded="false"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16M5.5 8h1.5M5.5 11h1.5"/></svg></button>
 <label class="bridge-phone-search bridge-phone-glass"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" placeholder="Page or project" aria-label="Page or project" autocomplete="off"></label>
+<label class="bridge-phone-haptic" aria-hidden="true"><input type="checkbox" switch tabindex="-1"></label>
 <div class="bridge-phone-undo bridge-phone-glass" role="status"><span></span><button type="button">Undo</button></div>
 </div>
 <nav class="bridge-phone-sidebar bridge-phone-glass" aria-label="Lists">
@@ -109,11 +110,23 @@ const resume = () => {
     refresh();
   }
 };
+const place = (item, open) => {
+  const link = item.querySelector('a');
+  if (open) {
+    link.style.translate = `${-open}px 0`;
+    item.style.setProperty('--open', open);
+  } else {
+    link.removeAttribute('style');
+    item.removeAttribute('style');
+  }
+};
+const haptic = document.querySelector('.bridge-phone-haptic');
 const conceal = () => {
-  revealed?.querySelector('a').style.removeProperty('translate');
+  if (revealed) place(revealed, 0);
   revealed = null;
   resume();
 };
+addEventListener('scroll', () => { if (revealed && !swipe?.moving) conceal(); }, { passive: true });
 document.addEventListener('touchstart', (event) => {
   const item = event.target.closest('.bridge-phone-rows li[data-page]');
   swallow = !!revealed && item !== revealed;
@@ -134,12 +147,14 @@ const slide = (event) => {
     root.setAttribute('data-swiping', '');
   }
   event.preventDefault();
-  swipe.offset = Math.min(swipe.start + dx, 0);
+  swipe.offset = Math.max(Math.min(swipe.start + dx, 0), -swipe.item.offsetWidth);
   swipe.speed = (touch.clientX - swipe.last) / Math.max(event.timeStamp - swipe.time, 1);
   swipe.last = touch.clientX;
   swipe.time = event.timeStamp;
-  swipe.item.querySelector('a').style.translate = `${swipe.offset}px 0`;
-  swipe.item.toggleAttribute('data-far', swipe.offset < -far(swipe.item));
+  place(swipe.item, -swipe.offset);
+  const beyond = swipe.offset < -far(swipe.item);
+  if (beyond !== swipe.item.hasAttribute('data-far')) haptic.click();
+  swipe.item.toggleAttribute('data-far', beyond);
 };
 const far = (item) => Math.max(item.offsetWidth * 0.6, reveal + 60);
 const settle = () => {
@@ -150,11 +165,11 @@ const settle = () => {
     else if (offset < -reveal / 2 || (speed < -0.3 && offset < 0)) {
       item.removeAttribute('data-far');
       if (revealed !== item) conceal();
-      item.querySelector('a').style.translate = `${-reveal}px 0`;
+      place(item, reveal);
       revealed = item;
     } else {
       item.removeAttribute('data-far');
-      item.querySelector('a').style.removeProperty('translate');
+      place(item, 0);
       if (revealed === item) revealed = null;
     }
   }
@@ -170,11 +185,11 @@ let timer = 0;
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 const send = (path, body) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
   .then((response) => { if (!response.ok) refresh(); }, refresh);
-const leave = (item, label, back) => {
+const leave = (item, label, back, fill) => {
   if (revealed === item) revealed = null;
   leaving = true;
-  item.setAttribute('data-far', '');
-  item.querySelector('a').style.translate = '-100% 0';
+  item.setAttribute(fill, '');
+  place(item, item.offsetWidth);
   item.animate([{ height: `${item.offsetHeight}px` }, { height: '0px' }], { duration: still.matches ? 0 : 250, delay: still.matches ? 0 : 150, easing: 'ease', fill: 'forwards' })
     .finished.then(() => { leaving = false; resume(); });
   undo.querySelector('span').textContent = label;
@@ -186,12 +201,12 @@ const leave = (item, label, back) => {
 const cross = (item) => {
   const { page } = item.dataset;
   const crossed = item.dataset.state !== 'crossed';
-  leave(item, crossed ? 'Crossed off' : 'Uncrossed', () => send('/cross', { page, crossed: !crossed }));
+  leave(item, crossed ? 'Crossed off' : 'Uncrossed', () => send('/cross', { page, crossed: !crossed }), 'data-far');
   send('/cross', { page, crossed });
 };
 const remove = (item) => {
   const { page } = item.dataset;
-  leave(item, 'Removed', () => send('/restore', { page }));
+  leave(item, 'Removed', () => send('/restore', { page }), 'data-removing');
   send('/remove', { page });
 };
 undo.querySelector('button').addEventListener('click', () => {

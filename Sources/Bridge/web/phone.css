@@ -9,6 +9,7 @@
   --bridge-phone-sidebar-pressed: #d3d3d8;
   --bridge-phone-column: #f5f5f7;
   --bridge-phone-column-pressed: #dcdce1;
+  --bridge-phone-spring: cubic-bezier(0.22, 1, 0.36, 1);
   --bridge-phone-cross: #8e8e93;
   --bridge-phone-remove: #ff3b30;
   --bridge-phone-agent-1: #ff2d55;
@@ -287,37 +288,51 @@ html:has(.bridge-phone-home) { background: var(--bridge-phone-column); }
   overflow: hidden;
   border-radius: 12px;
 }
-.bridge-phone-rows li button {
-  appearance: none;
+.bridge-phone-swipe {
   position: absolute;
-  inset: 0;
+  inset: 0 0 0 auto;
+  display: flex;
+  width: calc(var(--open, 0) * 1px);
+  transition: width 0.4s var(--bridge-phone-spring);
+}
+.bridge-phone-swipe button {
+  appearance: none;
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  overflow: hidden;
   margin: 0;
-  padding: 0 18px;
+  padding: 0;
   border: 0;
   color: white;
   font: 600 15px -apple-system, system-ui, sans-serif;
+  white-space: nowrap;
+  transition: flex-grow 0.3s var(--bridge-phone-spring), padding 0.3s var(--bridge-phone-spring);
   -webkit-tap-highlight-color: transparent;
 }
-.bridge-phone-cross {
-  background: var(--bridge-phone-cross);
-  text-align: right;
+.bridge-phone-swipe button { container-type: inline-size; }
+@container (width < 84px) {
+  .bridge-phone-swipe button b { opacity: 0; }
 }
-.bridge-phone-rows .bridge-phone-remove {
-  left: auto;
-  right: 96px;
-  width: 96px;
-  padding: 0;
-  background: var(--bridge-phone-remove);
+.bridge-phone-swipe button b {
+  font-weight: inherit;
   transition: opacity 0.15s;
 }
-[data-far] .bridge-phone-remove { opacity: 0; }
+.bridge-phone-cross { background: var(--bridge-phone-cross); }
 [data-state="crossed"] .bridge-phone-cross { background: AccentColor; }
-.bridge-phone-rows li:not(:has(> a[style*="translate"])) button { visibility: hidden; }
+.bridge-phone-remove { background: var(--bridge-phone-remove); }
+:is([data-far] .bridge-phone-remove, [data-removing] .bridge-phone-cross) { flex-grow: 0; }
+[data-far] .bridge-phone-cross {
+  justify-content: flex-start;
+  padding-left: 22px;
+}
 .bridge-phone-rows a {
   position: relative;
   z-index: 1;
   background: var(--bridge-phone-column);
-  transition: translate 0.25s ease;
+  transition: translate 0.4s var(--bridge-phone-spring);
   display: grid;
   grid-template-columns: 1fr auto auto;
   align-items: center;
@@ -325,11 +340,20 @@ html:has(.bridge-phone-home) { background: var(--bridge-phone-column); }
   min-height: 44px;
   padding: 9px 14px;
 }
-[data-swiping] .bridge-phone-rows a { transition: none; }
+[data-swiping] :is(.bridge-phone-rows a, .bridge-phone-swipe) { transition: none; }
 @media (prefers-reduced-motion: reduce) {
-  .bridge-phone-rows a { transition: none; }
+  :is(.bridge-phone-rows a, .bridge-phone-swipe, .bridge-phone-swipe button) { transition: none; }
 }
 .bridge-phone-rows a:is(:active, [data-opened]) { background: var(--bridge-phone-column-pressed); }
+[data-swiping] .bridge-phone-rows a:active,
+.bridge-phone-rows li[style] a:active { background: var(--bridge-phone-column); }
+.bridge-phone-haptic {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 .bridge-phone-rows b {
   min-width: 0;
   overflow: hidden;

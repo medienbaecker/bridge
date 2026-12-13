@@ -417,8 +417,8 @@ final class WebServer {
             let agent = entry.session.isEmpty ? 0 : Model.colourIndex(of: entry.session) + 1
             let project = subtitle ? "<span>\(Self.escape(names[entry.project] ?? model.name(ofProject: entry.project)))</span>" : ""
             let verb = entry.crossed ? "Uncross" : "Cross off"
-            let action = "<button type=\"button\" class=\"bridge-phone-cross\" tabindex=\"-1\" aria-label=\"\(verb) \(Self.escape(entry.title))\">\(verb)</button>"
-                + "<button type=\"button\" class=\"bridge-phone-remove\" tabindex=\"-1\" aria-label=\"Remove \(Self.escape(entry.title))\">Remove</button>"
+            let action = "<div class=\"bridge-phone-swipe\"><button type=\"button\" class=\"bridge-phone-remove\" tabindex=\"-1\" aria-label=\"Remove \(Self.escape(entry.title))\"><b>Remove</b></button>"
+                + "<button type=\"button\" class=\"bridge-phone-cross\" tabindex=\"-1\" aria-label=\"\(verb) \(Self.escape(entry.title))\"><b>\(verb)</b></button></div>"
             return "<li data-state=\"\(state)\" data-page=\"\(Self.escape(entry.location))\"><a href=\"\(Self.escape(Self.url("/p" + entry.location)))\"><b>\(title)</b>\(spoken)<em data-agent=\"\(agent)\"></em><time>\(SidebarController.ago(entry.presentedAt))</time>\(project)</a>\(action)</li>"
         }
         func link(_ item: (id: String, scope: Scope, icon: String)) -> String {
