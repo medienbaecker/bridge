@@ -78,6 +78,11 @@ check "10 the phone uncrosses it" "$(cross "$page" false) $(in_screen all '[^<]'
 check "   and crosses it again" "$(cross "$page" true) $(in_screen all '<s>')" "200 1"
 check "   a page Bridge doesn't list is refused" "$(cross /etc/hosts true)" "400"
 check "   so is a form post" "$(curl -s -o /dev/null -w '%{http_code}' -X POST --data 'page=x&crossed=true' "$base/cross")" "400"
-check "11 the app manifest, service worker and icon are served" "$(for f in manifest.webmanifest sw.js bridge/icon.png bridge/phone.css; do curl -s -o /dev/null -w '%{http_code} ' "$base/$f"; done)" "200 200 200 200 "
+send() { curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data "$(jq -cn --arg p "$2" '{page: $p}')" "$base/$1"; }
+check "11 the phone removes it from the list, leaving its file" "$(send remove "$page") $(in_screen all '') $(test -f "$page" && echo kept)" "200 0 kept"
+check "   Undo puts it back" "$(send restore "$page") $(in_screen all '<s>')" "200 1"
+check "   only once" "$(send restore "$page")" "400"
+check "   a page Bridge doesn't list can't be removed" "$(send remove /etc/hosts)" "400"
+check "12 the app manifest, service worker and icon are served" "$(for f in manifest.webmanifest sw.js bridge/icon.png bridge/phone.css; do curl -s -o /dev/null -w '%{http_code} ' "$base/$f"; done)" "200 200 200 200 "
 kill $events 2>/dev/null
 finish

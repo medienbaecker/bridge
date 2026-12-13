@@ -10,6 +10,7 @@
   --bridge-phone-column: #f5f5f7;
   --bridge-phone-column-pressed: #dcdce1;
   --bridge-phone-cross: #8e8e93;
+  --bridge-phone-remove: #ff3b30;
   --bridge-phone-agent-1: #ff2d55;
   --bridge-phone-agent-2: #34c759;
   --bridge-phone-agent-3: #af52de;
@@ -32,6 +33,7 @@
     --bridge-phone-column: #292a2d;
     --bridge-phone-column-pressed: #434347;
   --bridge-phone-cross: #636366;
+  --bridge-phone-remove: #ff453a;
     --bridge-phone-agent-1: #ff375f;
     --bridge-phone-agent-2: #30d158;
     --bridge-phone-agent-3: #bf5af2;
@@ -285,21 +287,32 @@ html:has(.bridge-phone-home) { background: var(--bridge-phone-column); }
   overflow: hidden;
   border-radius: 12px;
 }
-.bridge-phone-cross {
+.bridge-phone-rows li button {
   appearance: none;
   position: absolute;
   inset: 0;
   margin: 0;
   padding: 0 18px;
   border: 0;
-  background: var(--bridge-phone-cross);
-  text-align: right;
   color: white;
   font: 600 15px -apple-system, system-ui, sans-serif;
   -webkit-tap-highlight-color: transparent;
 }
+.bridge-phone-cross {
+  background: var(--bridge-phone-cross);
+  text-align: right;
+}
+.bridge-phone-rows .bridge-phone-remove {
+  left: auto;
+  right: 96px;
+  width: 96px;
+  padding: 0;
+  background: var(--bridge-phone-remove);
+  transition: opacity 0.15s;
+}
+[data-far] .bridge-phone-remove { opacity: 0; }
 [data-state="crossed"] .bridge-phone-cross { background: AccentColor; }
-.bridge-phone-rows li:not(:has(> a[style*="translate"])) .bridge-phone-cross { visibility: hidden; }
+.bridge-phone-rows li:not(:has(> a[style*="translate"])) button { visibility: hidden; }
 .bridge-phone-rows a {
   position: relative;
   z-index: 1;

@@ -48,6 +48,8 @@ document.addEventListener('click', (event) => {
   }
   const action = event.target.closest('.bridge-phone-cross');
   if (action) return cross(action.closest('li'));
+  const removal = event.target.closest('.bridge-phone-remove');
+  if (removal) return remove(removal.closest('li'));
   const row = event.target.closest('.bridge-phone-rows a');
   if (row && row.parentElement === revealed) return event.preventDefault(), conceal();
   if (row) localStorage.setItem('opened', row.getAttribute('href'));
@@ -94,7 +96,7 @@ const release = () => {
 };
 document.addEventListener('touchend', release);
 document.addEventListener('touchcancel', release);
-const reveal = 96;
+const reveal = 192;
 let swipe = null;
 let revealed = null;
 let swallow = false;
@@ -137,17 +139,21 @@ const slide = (event) => {
   swipe.last = touch.clientX;
   swipe.time = event.timeStamp;
   swipe.item.querySelector('a').style.translate = `${swipe.offset}px 0`;
+  swipe.item.toggleAttribute('data-far', swipe.offset < -far(swipe.item));
 };
+const far = (item) => Math.max(item.offsetWidth * 0.6, reveal + 60);
 const settle = () => {
   if (swipe?.moving) {
     root.removeAttribute('data-swiping');
     const { item, offset, speed } = swipe;
-    if (offset < -item.offsetWidth / 2 || (speed < -0.5 && offset < -reveal)) cross(item);
+    if (offset < -far(item) || (speed < -0.5 && offset < -reveal)) cross(item);
     else if (offset < -reveal / 2 || (speed < -0.3 && offset < 0)) {
+      item.removeAttribute('data-far');
       if (revealed !== item) conceal();
       item.querySelector('a').style.translate = `${-reveal}px 0`;
       revealed = item;
     } else {
+      item.removeAttribute('data-far');
       item.querySelector('a').style.removeProperty('translate');
       if (revealed === item) revealed = null;
     }
@@ -162,25 +168,35 @@ const undo = document.querySelector('.bridge-phone-undo');
 let undoing = null;
 let timer = 0;
 const still = matchMedia('(prefers-reduced-motion: reduce)');
-const post = (page, crossed) => fetch('/cross', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ page, crossed }) })
+const send = (path, body) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
   .then((response) => { if (!response.ok) refresh(); }, refresh);
-const cross = (item) => {
-  const crossed = item.dataset.state !== 'crossed';
+const leave = (item, label, back) => {
   if (revealed === item) revealed = null;
   leaving = true;
+  item.setAttribute('data-far', '');
   item.querySelector('a').style.translate = '-100% 0';
   item.animate([{ height: `${item.offsetHeight}px` }, { height: '0px' }], { duration: still.matches ? 0 : 250, delay: still.matches ? 0 : 150, easing: 'ease', fill: 'forwards' })
     .finished.then(() => { leaving = false; resume(); });
-  undo.querySelector('span').textContent = crossed ? 'Crossed off' : 'Uncrossed';
-  undoing = { page: item.dataset.page, crossed };
+  undo.querySelector('span').textContent = label;
+  undoing = back;
   root.setAttribute('data-undo', '');
   clearTimeout(timer);
   timer = setTimeout(() => root.removeAttribute('data-undo'), 5000);
-  post(undoing.page, crossed);
+};
+const cross = (item) => {
+  const { page } = item.dataset;
+  const crossed = item.dataset.state !== 'crossed';
+  leave(item, crossed ? 'Crossed off' : 'Uncrossed', () => send('/cross', { page, crossed: !crossed }));
+  send('/cross', { page, crossed });
+};
+const remove = (item) => {
+  const { page } = item.dataset;
+  leave(item, 'Removed', () => send('/restore', { page }));
+  send('/remove', { page });
 };
 undo.querySelector('button').addEventListener('click', () => {
   root.removeAttribute('data-undo');
-  if (undoing) post(undoing.page, !undoing.crossed).then(refresh);
+  undoing?.().then(refresh);
   undoing = null;
 });
 search.addEventListener('input', show);

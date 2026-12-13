@@ -54,6 +54,7 @@ final class WebServer {
     private var sources: [String: Source] = [:]
     private var heartbeat: Timer?
     private var listed = ""
+    private var removed: [String: (entry: BridgeEntry, files: [(from: URL, to: URL)])] = [:]
 
     init(model: Model) {
         self.model = model
@@ -200,6 +201,10 @@ final class WebServer {
             message(request, connection)
         case ("POST", "/cross"):
             cross(request, connection)
+        case ("POST", "/remove"):
+            remove(request, connection)
+        case ("POST", "/restore"):
+            restore(request, connection)
         case ("GET", let path) where path.hasPrefix("/p/"):
             page(String(path.dropFirst(2)), request, connection)
         case ("GET", let path):
@@ -261,13 +266,32 @@ final class WebServer {
     }
 
     private func cross(_ request: Request, _ connection: NWConnection) {
-        guard request.headers["content-type"]?.hasPrefix("application/json") == true,
-              let body = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any],
-              let location = body["page"] as? String, let crossed = body["crossed"] as? Bool, served(location) else {
+        guard let body = Self.json(request), let location = body["page"] as? String, let crossed = body["crossed"] as? Bool, served(location) else {
             return respond(connection, 400, "text/plain", Data("Bad request".utf8))
         }
         model.cross([location], crossed)
         respond(connection, 200, "application/json", Data("{}".utf8))
+    }
+
+    private func remove(_ request: Request, _ connection: NWConnection) {
+        guard let location = Self.json(request)?["page"] as? String, served(location), let entry = model.listing.entry(location) else {
+            return respond(connection, 400, "text/plain", Data("Bad request".utf8))
+        }
+        removed[location] = (entry, model.trash([location]))
+        respond(connection, 200, "application/json", Data("{}".utf8))
+    }
+
+    private func restore(_ request: Request, _ connection: NWConnection) {
+        guard let location = Self.json(request)?["page"] as? String, let gone = removed.removeValue(forKey: location) else {
+            return respond(connection, 400, "text/plain", Data("Bad request".utf8))
+        }
+        model.restore([gone.entry], files: gone.files)
+        respond(connection, 200, "application/json", Data("{}".utf8))
+    }
+
+    private static func json(_ request: Request) -> [String: Any]? {
+        guard request.headers["content-type"]?.hasPrefix("application/json") == true else { return nil }
+        return (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any]
     }
 
     private func page(_ location: String, _ request: Request, _ connection: NWConnection) {
@@ -394,6 +418,7 @@ final class WebServer {
             let project = subtitle ? "<span>\(Self.escape(names[entry.project] ?? model.name(ofProject: entry.project)))</span>" : ""
             let verb = entry.crossed ? "Uncross" : "Cross off"
             let action = "<button type=\"button\" class=\"bridge-phone-cross\" tabindex=\"-1\" aria-label=\"\(verb) \(Self.escape(entry.title))\">\(verb)</button>"
+                + "<button type=\"button\" class=\"bridge-phone-remove\" tabindex=\"-1\" aria-label=\"Remove \(Self.escape(entry.title))\">Remove</button>"
             return "<li data-state=\"\(state)\" data-page=\"\(Self.escape(entry.location))\"><a href=\"\(Self.escape(Self.url("/p" + entry.location)))\"><b>\(title)</b>\(spoken)<em data-agent=\"\(agent)\"></em><time>\(SidebarController.ago(entry.presentedAt))</time>\(project)</a>\(action)</li>"
         }
         func link(_ item: (id: String, scope: Scope, icon: String)) -> String {
