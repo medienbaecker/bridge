@@ -53,7 +53,10 @@ document.addEventListener('click', (event) => {
   if (removal) return remove(removal.closest('li'));
   const row = event.target.closest('.bridge-phone-rows a');
   if (row && row.parentElement === revealed) return event.preventDefault(), conceal();
-  if (row) localStorage.setItem('opened', row.getAttribute('href'));
+  if (!row) return;
+  localStorage.setItem('opened', row.getAttribute('href'));
+  mark();
+  row.setAttribute('data-loading', '');
 });
 toggle.addEventListener('click', () => open(!root.hasAttribute('data-sidebar')));
 document.querySelector('.bridge-phone-scrim').addEventListener('click', () => open(false));
@@ -244,7 +247,10 @@ events.onmessage = refresh;
 let connected = false;
 events.onopen = () => { if (connected) refresh(); connected = true; };
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
-addEventListener('pageshow', (event) => { if (event.persisted) { mark(); refresh(); } });
+addEventListener('pageshow', (event) => {
+  for (const row of document.querySelectorAll('[data-loading]')) row.removeAttribute('data-loading');
+  if (event.persisted) { mark(); refresh(); }
+});
 navigator.serviceWorker?.register('/sw.js');
 </script>
 </body>
