@@ -83,10 +83,11 @@ final class WebServer {
                 guard let self, self.listener === listener else { return }
                 switch state {
                 case .ready:
+                    let stale = Settings.servedPort
                     self.port = listener.port?.rawValue
                     Settings.servedPort = self.port
                     NotificationCenter.default.post(name: Self.ready, object: self)
-                    if let port = self.port, !Env.test { self.join(port) }
+                    if let port = self.port, !Env.test { self.join(port, replacing: stale) }
                 case .failed where wanted != nil && !Env.test:
                     listener.cancel()
                     self.listen(on: nil)
@@ -101,11 +102,11 @@ final class WebServer {
 
     private static var tailnetWork: Task<Void, Never>?
 
-    private func join(_ port: UInt16) {
+    private func join(_ port: UInt16, replacing stale: UInt16?) {
         let previous = Self.tailnetWork
         Self.tailnetWork = Task {
             await previous?.value
-            tailnet = await Tailnet.serve(port)
+            tailnet = await Tailnet.serve(port, replacing: stale)
             NotificationCenter.default.post(name: Self.ready, object: self)
         }
     }

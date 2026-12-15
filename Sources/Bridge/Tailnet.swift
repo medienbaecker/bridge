@@ -14,16 +14,14 @@ enum Tailnet {
     nonisolated static let cli = ["/usr/local/bin/tailscale", "/opt/homebrew/bin/tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale"]
         .first { FileManager.default.isExecutableFile(atPath: $0) }
 
-    @concurrent static func serve(_ port: UInt16) async -> State {
+    @concurrent static func serve(_ port: UInt16, replacing stale: UInt16?) async -> State {
         guard cli != nil else { return .missing }
         guard let status = json(run(["status", "--json"]).output), status["BackendState"] as? String == "Running",
               let name = (status["Self"] as? [String: Any])?["DNSName"] as? String else { return .stopped }
         let address = "https://" + name.trimmingCharacters(in: CharacterSet(charactersIn: ".")) + ":\(https)"
-        switch proxy() {
-        case target(port): return .serving(address)
-        case nil: break
-        default: return .taken
-        }
+        let proxy = proxy()
+        if proxy == target(port) { return .serving(address) }
+        if let proxy, proxy != stale.map(target) { return .taken }
         let result = run(["serve", "--bg", "--yes", "--https=\(https)", String(port)])
         guard result.status == 0 else { return .failed(result.output.split(separator: "\n").first.map(String.init) ?? "") }
         return .serving(address)
