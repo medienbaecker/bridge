@@ -1004,7 +1004,6 @@ function __bridgeInit(options) {
   pins.render = function (id) {
     const composer = pins.composer(id);
     const note = pins.list.find((x) => x.id === id);
-    composer.dataset.target = pins.els.get(id)?.anchor.text || '';
     composer.innerHTML = (pins.els.get(id)?.hasAttribute('data-lost') ? '<div class="bridge-lost">Pointing at nothing now</div>' : '')
       + '<textarea placeholder="What about this?"></textarea><div class="bridge-bar">'
       + (note ? '<span><button data-act="delete">Delete</button> <button data-act="cancel">Cancel</button></span>' : '<button data-act="cancel">Cancel</button>')
