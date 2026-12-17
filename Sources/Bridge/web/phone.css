@@ -472,6 +472,7 @@ html:has(.bridge-phone-home) { background: var(--bridge-phone-column); }
   width: auto;
   margin: 0;
   padding: 0 max(16px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(16px, env(safe-area-inset-left));
+  overflow: visible;
   border-radius: 16px 16px 0 0;
   background: var(--bridge-phone-column);
   box-shadow: 0 -6px 24px rgb(0 0 0 / 0.12), 0 0 0 0.5px color-mix(in srgb, CanvasText 12%, transparent);
@@ -487,6 +488,13 @@ html:has(.bridge-phone-home) { background: var(--bridge-phone-column); }
   border-top: 0;
 }
 :root .bridge-composer .bridge-bar > :first-child { margin-left: -8px; }
+:root .bridge-composer::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 100vh;
+  background: inherit;
+}
 :root[data-bridge-typing] .bridge-composer { padding-bottom: 0; }
 :root .bridge-composer button {
   height: 44px;
