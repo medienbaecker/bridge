@@ -471,20 +471,29 @@ html:has(.bridge-phone-home) { background: var(--bridge-phone-column); }
   inset: auto 0 var(--bridge-phone-keyboard, 0px);
   width: auto;
   margin: 0;
-  padding: 0 max(8px, env(safe-area-inset-right)) max(0px, calc(env(safe-area-inset-bottom) - var(--bridge-phone-keyboard, 0px))) max(8px, env(safe-area-inset-left));
+  padding: 0 max(16px, env(safe-area-inset-right)) max(0px, calc(env(safe-area-inset-bottom) - var(--bridge-phone-keyboard, 0px))) max(16px, env(safe-area-inset-left));
+  overflow: visible;
   border-radius: 16px 16px 0 0;
   background: var(--bridge-phone-column);
   box-shadow: 0 -6px 24px rgb(0 0 0 / 0.12), 0 0 0 0.5px color-mix(in srgb, CanvasText 12%, transparent);
   font: 17px/1.35 -apple-system, system-ui, sans-serif;
 }
 :root .bridge-composer textarea {
-  padding: 14px 8px 4px;
-  min-height: calc(3lh + 18px);
+  padding: 14px 0 4px;
+  min-height: calc(2lh + 18px);
   max-height: calc(6lh + 18px);
 }
 :root .bridge-composer .bridge-bar {
   padding: 0 0 8px;
   border-top: 0;
+}
+:root .bridge-composer .bridge-bar > :first-child { margin-left: -8px; }
+:root .bridge-composer::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 120px;
+  background: inherit;
 }
 :root .bridge-composer button {
   height: 44px;
@@ -503,7 +512,7 @@ html:has(.bridge-phone-home) { background: var(--bridge-phone-column); }
   font-weight: 600;
 }
 :root .bridge-composer kbd { display: none; }
-:root .bridge-composer .bridge-lost { padding: 12px 8px 0; font-size: 13px; }
+:root .bridge-composer .bridge-lost { padding: 12px 0 0; font-size: 13px; }
 :root .bridge-composer:popover-open {
   transition: translate 0.35s var(--bridge-phone-spring), display 0.35s allow-discrete, overlay 0.35s allow-discrete;
   @starting-style { translate: 0 100%; }
@@ -512,7 +521,7 @@ html:has(.bridge-phone-home) { background: var(--bridge-phone-column); }
   content: "“" attr(data-target) "”";
   display: block;
   overflow: hidden;
-  padding: 12px 8px 0;
+  padding: 12px 0 0;
   color: var(--bridge-phone-secondary);
   font-size: 13px;
   text-overflow: ellipsis;
