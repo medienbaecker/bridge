@@ -189,6 +189,8 @@ final class WebServer {
         switch (request.method, request.path) {
         case ("GET", "/"):
             respond(connection, 200, "text/html; charset=utf-8", Data(listDocument().utf8))
+        case ("GET", "/list.json"):
+            respond(connection, 200, "application/json", Data(JSON.string(listData(), pretty: false).utf8))
         case ("GET", "/bridge/runtime.js"):
             respond(connection, 200, "text/javascript; charset=utf-8", Self.script, headers: Self.caching(request))
         case ("GET", let path) where Self.shell[path] != nil:
@@ -402,6 +404,39 @@ final class WebServer {
         "folder": #"<svg viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>"#,
         "doc": #"<svg viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>"#,
     ]
+
+    private func listData() -> JSONValue {
+        let drafts = Paths.drafts.path
+        let quiet = Set(model.quietProjects())
+        let projects = (model.listing.projects.contains(drafts) ? [drafts] : []) + model.listing.projects.filter { $0 != drafts && !quiet.contains($0) }
+        let scopes: [(id: String, scope: Scope, icon: String)] = [("waiting", .waiting, "waiting"), ("all", .all, "all"), ("earlier", .earlier, "earlier")]
+            + projects.map { ("project:" + $0, .project($0), $0 == drafts ? "doc" : "folder") }
+        let names = Dictionary(model.listing.projects.map { ($0, model.name(ofProject: $0)) }, uniquingKeysWith: { first, _ in first })
+        let dates = ISO8601DateFormatter()
+        let pages = model.listing.bridges.filter { !model.isDraft($0) }.map { entry -> JSONValue in
+            let state = entry.crossed ? "crossed" : model.status(of: entry) == "sent" ? "sent" : entry.unread ? "unread" : "read"
+            return .object([
+                "page": .string(entry.location),
+                "title": .string(entry.title),
+                "state": .string(state),
+                "agent": .number(Double(entry.session.isEmpty ? 0 : Model.colourIndex(of: entry.session) + 1)),
+                "project": .string(names[entry.project] ?? model.name(ofProject: entry.project)),
+                "presented": .string(dates.string(from: entry.presentedAt)),
+            ])
+        }
+        return .object([
+            "pages": .array(pages),
+            "scopes": .array(scopes.map { item in
+                .object([
+                    "id": .string(item.id),
+                    "name": .string(ScopeCell.name(of: item.scope, model: model)),
+                    "icon": .string(item.icon),
+                    "count": .number(Double(item.id.hasPrefix("project:") ? 0 : ScopeCell.count(of: item.scope, model: model))),
+                    "pages": .array(model.bridges(in: item.scope).filter { !model.isDraft($0) }.map { .string($0.location) }),
+                ])
+            }),
+        ])
+    }
 
     private func listDocument() -> String {
         let drafts = Paths.drafts.path

@@ -84,5 +84,10 @@ check "   Undo puts it back" "$(send restore "$page") $(in_screen all '<s>')" "2
 check "   only once" "$(send restore "$page")" "400"
 check "   a page Bridge doesn't list can't be removed" "$(send remove /etc/hosts)" "400"
 check "12 the app manifest, service worker and icon are served" "$(for f in manifest.webmanifest sw.js bridge/icon.png bridge/phone.css; do curl -s -o /dev/null -w '%{http_code} ' "$base/$f"; done)" "200 200 200 200 "
+list=$(curl -s "$base/list.json")
+check "13 the app's list names each page once, with its state" "$(printf '%s' "$list" | jq -r --arg p "$page" '[.pages[] | select(.page == $p)] | length, .[0].title, .[0].state, .[0].project' | tr '\n' ' ')" "1 Phone crossed pages "
+check "   its lists point at it by path, a crossed one in All and Earlier" "$(printf '%s' "$list" | jq -r --arg p "$page" '[.scopes[] | select(.pages | index($p)) | .id] | join(" ")')" "all earlier"
+check "   the scopes come in sidebar order" "$(printf '%s' "$list" | jq -r '[.scopes[0:3][] | .id] | join(" ")')" "waiting all earlier"
+check "   a page's time is ISO 8601" "$(printf '%s' "$list" | jq -r '.pages[0].presented' | grep -cE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$')" "1"
 kill $events 2>/dev/null
 finish

@@ -1,6 +1,7 @@
 function __bridgeInit(options) {
   if (globalThis.__bridge) return;
   const handler = window.webkit?.messageHandlers?.bridge ?? globalThis.__bridgeRemote;
+  const app = window.webkit?.messageHandlers?.phone;
   const post = (type, data = {}) => handler.postMessage({ type, ...data });
 
   // A frame from another origin cannot read its own iframe element, so it asks
@@ -994,6 +995,7 @@ function __bridgeInit(options) {
   pins.composer = (id) => document.querySelector(`.bridge-composer[data-id="${CSS.escape(id)}"]`);
 
   pins.open = function (id, source) {
+    if (app) return pins.sheet(id);
     const composer = pins.composer(id);
     if (composer.matches(':popover-open')) return;
     composer.showPopover({ source });
@@ -1021,9 +1023,29 @@ function __bridgeInit(options) {
     composer.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => pins.act(id, b.dataset.act)));
   };
 
-  pins.act = async function (id, action) {
+  pins.sheet = function (id) {
+    const pin = pins.els.get(id);
+    const note = pins.list.find((x) => x.id === id);
+    pin.setAttribute('data-open', '');
+    pins.target = pin.anchor.w ? null : pins.find(pin.anchor);
+    pins.target?.setAttribute('data-bridge-target', '');
+    const spot = (pins.boxes.get(id) || pin).getBoundingClientRect();
+    app.postMessage({ type: 'compose', id, text: id in pins.drafts ? pins.drafts[id] : note?.text || '', saved: !!note, lost: pin.hasAttribute('data-lost'), top: spot.top, bottom: spot.bottom });
+  };
+
+  pins.finish = async function (id, action, text) {
+    pins.els.get(id)?.removeAttribute('data-open');
+    pins.target?.removeAttribute('data-bridge-target');
+    pins.target = null;
+    if (action !== 'close') return pins.act(id, action, text);
+    pins.drafts[id] = text;
+    if (id === pins.pending?.id && !text.trim()) pins.cancelPending();
+    return false;
+  };
+
+  pins.act = async function (id, action, typed) {
     const composer = pins.composer(id);
-    const text = composer.querySelector('textarea').value.trim();
+    const text = (typed ?? composer.querySelector('textarea').value).trim();
     if (action === 'cancel') { delete pins.drafts[id]; composer.replaceChildren(); composer.hidePopover(); pins.cancelPending(); return false; }
     if (action === 'save' && !text) return false;
     const pending = pins.pending?.id === id ? pins.pending : null;
@@ -1374,6 +1396,7 @@ function __bridgeInit(options) {
     anchor: (x, y) => pins.anchor(x, y),
     pins: (list) => pins.set(list),
     pinning: (on) => pins.mode.turn(on),
+    finish: (id, action, text) => pins.finish(id, action, text),
     status: setStatus,
     agents: (list) => freeze.agents(list),
     pick: (session) => freeze.pick(session),

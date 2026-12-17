@@ -1,0 +1,34 @@
+name: BridgePhone
+options:
+  bundleIdPrefix: com.medienbaecker
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+    SWIFT_APPROACHABLE_CONCURRENCY: YES
+    DEVELOPMENT_TEAM: ${BRIDGE_TEAM}
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+targets:
+  Bridge:
+    type: application
+    platform: iOS
+    sources:
+      - path: Bridge
+      - path: ../assets/bridge.icon
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.medienbaecker.bridge.phone
+        PRODUCT_NAME: Bridge
+        ASSETCATALOG_COMPILER_APPICON_NAME: bridge
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1"
+    info:
+      path: Bridge/Info.plist
+      properties:
+        CFBundleDisplayName: Bridge
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]

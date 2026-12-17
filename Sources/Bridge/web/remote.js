@@ -1,5 +1,6 @@
 (() => {
   if (window.webkit?.messageHandlers?.bridge || window !== window.top) return;
+  const app = window.webkit?.messageHandlers?.phone;
   const page = decodeURIComponent(location.pathname.slice(2));
   const client = crypto.randomUUID();
   const query = `page=${encodeURIComponent(page)}&client=${client}`;
@@ -28,6 +29,23 @@
     const { code, args } = JSON.parse(e.data);
     new AsyncFunction(...Object.keys(args), code)(...Object.values(args)).catch((error) => console.error(error));
   };
+
+  if (app) {
+    const root = document.documentElement;
+    let banner = globalThis.__bridgePhone.banner;
+    const report = () => app.postMessage({
+      type: 'state',
+      pinning: root.hasAttribute('data-bridge-pinning'),
+      sent: root.dataset.bridgeStatus === 'sent',
+      readOnly: root.hasAttribute('data-bridge-readonly'),
+      notes: root.querySelectorAll(':scope > .bridge-pin:not([data-id^="new-"])').length,
+      banner: banner || '',
+    });
+    globalThis.__bridgePhone.show = (text) => { banner = text; report(); };
+    new MutationObserver(report).observe(root, { attributeFilter: ['data-bridge-pinning', 'data-bridge-status', 'data-bridge-readonly'], childList: true });
+    report();
+    return;
+  }
 
   const icons = {
     back: '<svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>',

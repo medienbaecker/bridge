@@ -4,3 +4,5 @@ harness/out/
 build.noindex/
 .DS_Store
 harness/__pycache__/
+iOS/BridgePhone.xcodeproj/
+iOS/Bridge/Info.plist
