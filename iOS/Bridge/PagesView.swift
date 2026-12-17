@@ -76,7 +76,7 @@ struct ScopeView: View {
         List {
             ForEach(shown) { entry in
                 NavigationLink(value: Route.page(entry)) { Row(entry: entry, project: query.isEmpty && scope?.isProject == true ? nil : entry.project) }
-                    .listRowInsets(.leading, 32)
+                    .navigationLinkIndicatorVisibility(.hidden)
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                         Button(entry.crossed ? "Uncross" : "Cross Off", systemImage: entry.crossed ? "arrow.uturn.backward" : "checkmark") { withAnimation { library.cross(entry) } }
                             .tint(Color(uiColor: .systemGray))
@@ -134,6 +134,9 @@ struct Row: View {
                 Text(Self.ago(entry.presented))
                     .font(.subheadline)
                     .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(.tertiary)
             }
             if let project {
@@ -146,7 +149,7 @@ struct Row: View {
         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         .overlay(alignment: .topLeading) {
             if entry.state == "unread" {
-                Circle().fill(Self.colour(entry.agent)).frame(width: 10, height: 10).offset(x: -21, y: 5)
+                Circle().fill(Self.colour(entry.agent)).frame(width: 8, height: 8).offset(x: -14, y: 7)
             }
         }
         .accessibilityElement(children: .combine)
