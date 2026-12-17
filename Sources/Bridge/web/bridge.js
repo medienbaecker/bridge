@@ -889,15 +889,17 @@ function __bridgeInit(options) {
     composer.style.positionAnchor = anchor.w ? `--bridge-box-${id}` : `--bridge-pin-${id}`;
     composer.toggleAttribute('data-box', !!anchor.w);
     composer.addEventListener('beforetoggle', (e) => { if (e.newState === 'open') pins.render(id); });
+    let target = null;
     composer.addEventListener('toggle', (e) => {
       pin.toggleAttribute('data-open', e.newState === 'open');
       if (e.newState === 'open') {
+        target = pin.anchor.w ? null : pins.find(pin.anchor);
+        target?.setAttribute('data-bridge-target', '');
         pins.mode.fit(composer);
-        const box = composer.querySelector('textarea');
-        box.focus();
-        box.setSelectionRange(box.value.length, box.value.length);
         return;
       }
+      target?.removeAttribute('data-bridge-target');
+      target = null;
       pins.mode.glass();
       const box = composer.querySelector('textarea');
       if (!composer.isConnected || !box) return;
@@ -952,9 +954,10 @@ function __bridgeInit(options) {
       pins.set(await pins.mode.post('note', { id, action: 'move', anchor: pin.anchor, target: pins.mode.target(pin.anchor) }));
     });
     pin.addEventListener('click', (e) => {
-      if (!from?.dropped) return;
-      from = null;
+      if (from?.dropped) { from = null; e.preventDefault(); return; }
+      if (pins.composer(id).matches(':popover-open')) return;
       e.preventDefault();
+      pins.open(id, pin);
     });
   };
 
@@ -989,14 +992,19 @@ function __bridgeInit(options) {
 
   pins.composer = (id) => document.querySelector(`.bridge-composer[data-id="${CSS.escape(id)}"]`);
 
-  pins.open = function (id) {
+  pins.open = function (id, source) {
     const composer = pins.composer(id);
-    if (!composer.matches(':popover-open')) composer.showPopover();
+    if (composer.matches(':popover-open')) return;
+    composer.showPopover({ source });
+    const box = composer.querySelector('textarea');
+    box.focus();
+    box.setSelectionRange(box.value.length, box.value.length);
   };
 
   pins.render = function (id) {
     const composer = pins.composer(id);
     const note = pins.list.find((x) => x.id === id);
+    composer.dataset.target = pins.els.get(id)?.anchor.text || '';
     composer.innerHTML = (pins.els.get(id)?.hasAttribute('data-lost') ? '<div class="bridge-lost">Pointing at nothing now</div>' : '')
       + '<textarea placeholder="What about this?"></textarea><div class="bridge-bar">'
       + (note ? '<span><button data-act="delete">Delete</button> <button data-act="cancel">Cancel</button></span>' : '<button data-act="cancel">Cancel</button>')
@@ -1063,6 +1071,11 @@ function __bridgeInit(options) {
     if (!drawing && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) < 8) return;
     if (!drawing) { drawing = document.createElement('div'); drawing.className = 'bridge-box bridge-drawing'; root.appendChild(drawing); }
     Object.assign(drawing.style, { left: Math.min(e.clientX, pressed.x) + 'px', top: Math.min(e.clientY, pressed.y) + 'px', width: Math.abs(e.clientX - pressed.x) + 'px', height: Math.abs(e.clientY - pressed.y) + 'px' });
+  }, true);
+  document.addEventListener('pointercancel', () => {
+    drawing?.remove();
+    drawing = null;
+    pressed = null;
   }, true);
   document.addEventListener('pointerup', () => {
     if (!drawing || !pressed) return;

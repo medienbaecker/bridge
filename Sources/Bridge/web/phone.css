@@ -462,3 +462,97 @@ html:has(.bridge-phone-home) { background: var(--bridge-phone-column); }
 }
 .bridge-phone-asleep b { font-size: 20px; }
 .bridge-phone-asleep span { color: var(--bridge-phone-secondary); }
+
+/* Comment sheet */
+
+:root .bridge-composer {
+  position-area: none;
+  position-try-fallbacks: none;
+  inset: auto 0 var(--bridge-phone-keyboard, 0px);
+  width: auto;
+  margin: 0;
+  padding: 0 max(8px, env(safe-area-inset-right)) max(0px, calc(env(safe-area-inset-bottom) - var(--bridge-phone-keyboard, 0px))) max(8px, env(safe-area-inset-left));
+  border-radius: 16px 16px 0 0;
+  background: var(--bridge-phone-column);
+  box-shadow: 0 -6px 24px rgb(0 0 0 / 0.12), 0 0 0 0.5px color-mix(in srgb, CanvasText 12%, transparent);
+  font: 17px/1.35 -apple-system, system-ui, sans-serif;
+}
+:root .bridge-composer textarea {
+  padding: 14px 8px 4px;
+  min-height: calc(3lh + 18px);
+  max-height: calc(6lh + 18px);
+}
+:root .bridge-composer .bridge-bar {
+  padding: 0 0 8px;
+  border-top: 0;
+}
+:root .bridge-composer button {
+  height: 44px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--bridge-accent);
+  font: 17px -apple-system, system-ui, sans-serif;
+}
+:root .bridge-composer button[data-act="delete"] { color: var(--bridge-phone-remove); }
+:root .bridge-composer button.bridge-primary {
+  padding: 0 20px;
+  border-radius: 22px;
+  background: var(--bridge-accent);
+  color: oklch(from var(--bridge-accent) clamp(0, (0.8 - l) * 1000, 1) 0 0);
+  font-weight: 600;
+}
+:root .bridge-composer kbd { display: none; }
+:root .bridge-composer .bridge-lost { padding: 12px 8px 0; font-size: 13px; }
+:root .bridge-composer:popover-open {
+  transition: translate 0.35s var(--bridge-phone-spring), display 0.35s allow-discrete, overlay 0.35s allow-discrete;
+  @starting-style { translate: 0 100%; }
+}
+:root .bridge-composer[data-target]:not([data-target=""])::before {
+  content: "“" attr(data-target) "”";
+  display: block;
+  overflow: hidden;
+  padding: 12px 8px 0;
+  color: var(--bridge-phone-secondary);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root .bridge-composer[data-target]:not([data-target=""]) textarea { padding-top: 6px; }
+[data-bridge-target] {
+  outline: 2px solid var(--bridge-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+:root .bridge-pin::before {
+  content: "";
+  position: absolute;
+  inset: -11px;
+}
+.bridge-phone-hint {
+  display: none;
+  margin: 0 auto;
+  padding: 0 16px;
+  border-radius: 24px;
+  color: var(--bridge-phone-label);
+  font: 15px/48px -apple-system, system-ui, sans-serif;
+  white-space: nowrap;
+}
+:root[data-bridge-pinning]:not(:has(.bridge-composer:popover-open)) .bridge-phone-hint { display: block; }
+.bridge-phone-send { position: relative; }
+.bridge-phone-send[data-count]:not([data-count=""])::after {
+  content: attr(data-count);
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  background: var(--bridge-phone-remove);
+  color: white;
+  font: 600 11px/18px -apple-system, system-ui, sans-serif;
+  text-align: center;
+}
+:root[data-bridge-status="sent"] .bridge-phone-send::after { display: none; }

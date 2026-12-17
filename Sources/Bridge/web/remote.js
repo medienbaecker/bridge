@@ -46,7 +46,7 @@
   const bar = () => {
     const toolbar = document.createElement('div');
     toolbar.className = 'bridge-phone-bar';
-    toolbar.innerHTML = `<a class="bridge-phone-back bridge-phone-glass" href="/" aria-label="Pages">${icons.back}</a><div class="bridge-phone-actions bridge-phone-glass"><button type="button" class="bridge-phone-note" aria-label="Pin notes" aria-pressed="false">${icons.pin}</button><button type="button" class="bridge-phone-send" aria-label="Send"><span>${icons.send}</span><span>${icons.sent}</span></button></div>`;
+    toolbar.innerHTML = `<a class="bridge-phone-back bridge-phone-glass" href="/" aria-label="Pages">${icons.back}</a><span class="bridge-phone-hint bridge-phone-glass">Tap to comment</span><label class="bridge-phone-haptic" aria-hidden="true"><input type="checkbox" switch tabindex="-1"></label><div class="bridge-phone-actions bridge-phone-glass"><button type="button" class="bridge-phone-note" aria-label="Pin notes" aria-pressed="false">${icons.pin}</button><button type="button" class="bridge-phone-send" aria-label="Send"><span>${icons.send}</span><span>${icons.sent}</span></button></div>`;
     const note = toolbar.querySelector('.bridge-phone-note');
     const root = document.documentElement;
     note.addEventListener('click', () => globalThis.__bridge?.pinning(!root.hasAttribute('data-bridge-pinning')));
@@ -57,6 +57,19 @@
     };
     new MutationObserver(mirror).observe(root, { attributeFilter: ['data-bridge-pinning', 'data-bridge-status'] });
     mirror();
+    const haptic = toolbar.querySelector('.bridge-phone-haptic');
+    const count = () => {
+      const notes = root.querySelectorAll(':scope > .bridge-pin:not([data-id^="new-"])').length;
+      send.dataset.count = notes || '';
+    };
+    new MutationObserver((records) => {
+      count();
+      if (!records.some((record) => [...record.addedNodes].some((node) => node.classList?.contains('bridge-pin')))) return;
+      const focused = document.activeElement;
+      haptic.click();
+      focused?.focus({ preventScroll: true });
+    }).observe(root, { childList: true });
+    count();
     toolbar.querySelector('.bridge-phone-back').addEventListener('click', (event) => {
       if (!document.referrer || new URL(document.referrer).pathname !== '/' || history.length < 2) return;
       event.preventDefault();
@@ -68,6 +81,18 @@
     document.body.prepend(toolbar, notice);
     globalThis.__bridgePhone.show(shown);
   };
+  const dock = () => {
+    const keyboard = Math.max(0, innerHeight - visualViewport.height - visualViewport.offsetTop);
+    document.documentElement.style.setProperty('--bridge-phone-keyboard', `${keyboard}px`);
+    const sheet = document.querySelector('.bridge-composer:popover-open');
+    const pin = document.querySelector('.bridge-pin[data-open]');
+    if (!sheet || !pin) return;
+    const covered = pin.getBoundingClientRect().bottom + 16 - sheet.getBoundingClientRect().top;
+    if (covered > 0) scrollBy(0, covered);
+  };
+  visualViewport.addEventListener('resize', dock);
+  visualViewport.addEventListener('scroll', dock);
+  document.addEventListener('toggle', () => requestAnimationFrame(dock), true);
   document.addEventListener('touchstart', () => {}, { passive: true });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bar); else bar();
   navigator.serviceWorker?.register('/sw.js');
