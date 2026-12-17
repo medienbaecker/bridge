@@ -87,8 +87,11 @@
     const sheet = document.querySelector('.bridge-composer:popover-open');
     const pin = document.querySelector('.bridge-pin[data-open]');
     if (!sheet || !pin) return;
-    const covered = pin.getBoundingClientRect().bottom + 16 - sheet.getBoundingClientRect().top;
+    const spot = pin.getBoundingClientRect();
+    const covered = spot.bottom + 16 - sheet.getBoundingClientRect().top;
+    const hidden = parseFloat(getComputedStyle(document.documentElement).paddingTop) + 16 - spot.top;
     if (covered > 0) scrollBy(0, covered);
+    else if (hidden > 0) scrollBy(0, -Math.min(hidden, -covered));
   };
   visualViewport.addEventListener('resize', dock);
   visualViewport.addEventListener('scroll', dock);
