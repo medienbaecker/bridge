@@ -1,14 +1,67 @@
 import SwiftUI
 
+enum Route: Hashable {
+    case scope(String)
+    case page(Entry)
+}
+
 struct PagesView: View {
     let library: Library
     @AppStorage("scope") private var scopeID = "waiting"
-    @State private var query = ""
-    @State private var opened: [Entry] = []
-    @State private var choosing = false
+    @State private var path: [Route] = []
     @Environment(\.scenePhase) private var phase
 
-    private var scope: Scope? { library.scopes.first { $0.id == scopeID } ?? library.scopes.first }
+    var body: some View {
+        NavigationStack(path: $path) {
+            List {
+                Section { ForEach(library.scopes.filter { !$0.isProject }, content: row) }
+                Section("Projects") { ForEach(library.scopes.filter(\.isProject), content: row) }
+            }
+            .overlay { unreachable(library.reach) }
+            .refreshable { await library.load() }
+            .navigationTitle("Lists")
+            .navigationDestination(for: Route.self) { route in
+                switch route {
+                case .scope(let id): ScopeView(library: library, id: id)
+                case .page(let entry): if let url = library.url(of: entry) { PageView(url: url, server: library.server, title: entry.title) }
+                }
+            }
+        }
+        .onAppear { if path.isEmpty { path = [.scope(scopeID)] } }
+        .onChange(of: path) { if case .scope(let id) = path.first { scopeID = id } }
+        .task { await library.listen() }
+        .onChange(of: phase) { if phase == .active { Task { await library.load() } } }
+    }
+
+    private func row(_ scope: Scope) -> some View {
+        NavigationLink(value: Route.scope(scope.id)) {
+            LabeledContent {
+                if scope.count > 0 { Text(scope.count, format: .number).monospacedDigit() }
+            } label: {
+                Label(scope.name, systemImage: Self.symbol(scope.icon))
+            }
+        }
+    }
+
+    static func symbol(_ icon: String) -> String {
+        ["waiting": "tray", "all": "tray.2", "earlier": "clock", "folder": "folder", "doc": "doc"][icon] ?? "folder"
+    }
+}
+
+@ViewBuilder func unreachable(_ reach: Library.Reach) -> some View {
+    switch reach {
+    case .asleep: ContentUnavailableView("The Mac is asleep", systemImage: "moon", description: Text("Pages come back when it wakes.")).background(.background)
+    case .closed: ContentUnavailableView("Bridge isn’t open on the Mac", systemImage: "moon", description: Text("Pages come back when it opens.")).background(.background)
+    default: EmptyView()
+    }
+}
+
+struct ScopeView: View {
+    let library: Library
+    let id: String
+    @State private var query = ""
+
+    private var scope: Scope? { library.scopes.first { $0.id == id } }
 
     private var shown: [Entry] {
         let words = query.trimmingCharacters(in: .whitespaces)
@@ -17,61 +70,29 @@ struct PagesView: View {
     }
 
     var body: some View {
-        NavigationStack(path: $opened) {
-            List {
-                ForEach(shown) { entry in
-                    NavigationLink(value: entry) { Row(entry: entry, project: query.isEmpty && scope?.isProject == true ? nil : entry.project) }
-                        .navigationLinkIndicatorVisibility(.hidden)
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button(entry.crossed ? "Uncross" : "Cross off") { withAnimation { library.cross(entry) } }
-                                .tint(Color(uiColor: .systemGray))
-                            Button("Remove", role: .destructive) { withAnimation { library.remove(entry) } }
-                        }
-                }
-            }
-            .listStyle(.plain)
-            .overlay { empty }
-            .opacity(library.reach == .asleep || library.reach == .closed ? 0.3 : 1)
-            .blur(radius: library.reach == .asleep || library.reach == .closed ? 2 : 0)
-            .allowsHitTesting(library.reach != .asleep && library.reach != .closed)
-            .overlay { unreachable }
-            .refreshable { await library.load() }
-            .navigationTitle(query.isEmpty ? scope?.name ?? "" : "All")
-            .searchable(text: $query, prompt: "Page or project")
-            .toolbar {
-                ToolbarItem(placement: .bottomBar) { scopes }
-                ToolbarSpacer(.fixed, placement: .bottomBar)
-                DefaultToolbarItem(kind: .search, placement: .bottomBar)
-            }
-            .overlay(alignment: .bottom) { undo }
-            .navigationDestination(for: Entry.self) { entry in
-                if let url = library.url(of: entry) { PageView(url: url, server: library.server, title: entry.title) }
+        List {
+            ForEach(shown) { entry in
+                NavigationLink(value: Route.page(entry)) { Row(entry: entry, project: query.isEmpty && scope?.isProject == true ? nil : entry.project) }
+                    .listRowInsets(.leading, 32)
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        Button(entry.crossed ? "Uncross" : "Cross Off", systemImage: entry.crossed ? "arrow.uturn.backward" : "checkmark") { withAnimation { library.cross(entry) } }
+                            .tint(Color(uiColor: .systemGray))
+                        Button("Remove", systemImage: "trash", role: .destructive) { withAnimation { library.remove(entry) } }
+                    }
             }
         }
-        .task { await library.listen() }
-        .onChange(of: phase) { if phase == .active { Task { await library.load() } } }
-    }
-
-    private var scopes: some View {
-        Button("Lists", systemImage: "sidebar.left") { choosing = true }
-            .sheet(isPresented: $choosing) {
-                Lists(scopes: library.scopes, selection: $scopeID)
-                    .presentationDetents([.medium, .large])
-            }
-            .onChange(of: scopeID) { query = "" }
+        .listStyle(.plain)
+        .overlay { empty }
+        .overlay { unreachable(library.reach) }
+        .refreshable { await library.load() }
+        .navigationTitle(scope?.name ?? "")
+        .searchable(text: $query, prompt: "Pages and Projects")
+        .overlay(alignment: .bottom) { undo }
     }
 
     @ViewBuilder private var empty: some View {
         if library.reach != .loading && shown.isEmpty {
-            if query.isEmpty { ContentUnavailableView("Nothing here.", systemImage: "tray") } else { ContentUnavailableView.search(text: query) }
-        }
-    }
-
-    @ViewBuilder private var unreachable: some View {
-        switch library.reach {
-        case .asleep: ContentUnavailableView("The Mac is asleep", systemImage: "moon", description: Text("Pages come back when it wakes."))
-        case .closed: ContentUnavailableView("Bridge isn’t open on the Mac", systemImage: "moon", description: Text("Pages come back when it opens."))
-        default: EmptyView()
+            if query.isEmpty { ContentUnavailableView("No Pages", systemImage: "tray") } else { ContentUnavailableView.search(text: query) }
         }
     }
 
@@ -85,50 +106,13 @@ struct PagesView: View {
             .padding(.trailing, 16)
             .frame(height: 48)
             .glassEffect()
-            .padding(.bottom, 8)
+            .padding(.bottom, 72)
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .task(id: undo) {
                 try? await Task.sleep(for: .seconds(5))
                 withAnimation { if library.undo == undo { library.undo = nil } }
             }
         }
-    }
-
-    static func symbol(_ icon: String) -> String {
-        ["waiting": "tray", "all": "tray.2", "earlier": "clock", "folder": "folder", "doc": "doc"][icon] ?? "folder"
-    }
-}
-
-struct Lists: View {
-    let scopes: [Scope]
-    @Binding var selection: String
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Section { ForEach(scopes.filter { !$0.isProject }, content: row) }
-                Section("Projects") { ForEach(scopes.filter(\.isProject), content: row) }
-            }
-            .navigationTitle("Lists")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button(role: .close) { dismiss() } }
-        }
-    }
-
-    private func row(_ scope: Scope) -> some View {
-        Button {
-            selection = scope.id
-            dismiss()
-        } label: {
-            HStack {
-                Label { Text(scope.name).foregroundStyle(Color.primary) } icon: { Image(systemName: PagesView.symbol(scope.icon)) }
-                Spacer()
-                if scope.count > 0 { Text(scope.count, format: .number).foregroundStyle(Color.secondary).monospacedDigit() }
-                if scope.id == selection { Image(systemName: "checkmark").foregroundStyle(.tint).fontWeight(.semibold) }
-            }
-        }
-        .accessibilityAddTraits(scope.id == selection ? .isSelected : [])
     }
 }
 
@@ -144,7 +128,6 @@ struct Row: View {
                     .foregroundStyle(entry.crossed ? .secondary : .primary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
-                if entry.state == "unread" { Circle().fill(Self.colour(entry.agent)).frame(width: 8, height: 8) }
                 Text(Self.ago(entry.presented))
                     .font(.subheadline)
                     .monospacedDigit()
@@ -155,6 +138,12 @@ struct Row: View {
                     .font(.subheadline)
                     .foregroundStyle(entry.crossed ? .tertiary : .secondary)
                     .lineLimit(1)
+            }
+        }
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+        .overlay(alignment: .topLeading) {
+            if entry.state == "unread" {
+                Circle().fill(Self.colour(entry.agent)).frame(width: 10, height: 10).offset(x: -21, y: 5)
             }
         }
         .accessibilityElement(children: .combine)

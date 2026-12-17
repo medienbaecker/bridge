@@ -6,8 +6,6 @@ struct PageView: View {
     let server: URL
     let title: String
     @State private var page: Page
-    @State private var text = ""
-    @FocusState private var typing: Bool
     @Environment(\.dismiss) private var dismiss
 
     init(url: URL, server: URL, title: String) {
@@ -18,38 +16,27 @@ struct PageView: View {
     }
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            Web(view: page.view)
-                .ignoresSafeArea(edges: .bottom)
-                .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { page.floor = $0 }
-                .overlay { failure }
-            if let draft = page.draft {
-                Color.clear
-                    .contentShape(.rect)
-                    .ignoresSafeArea()
-                    .onTapGesture { finish("close") }
-                composer(draft)
-            }
-        }
-        .toolbar(.hidden, for: .navigationBar)
-        .background { SwipeBack() }
-        .toolbar { bar }
-        .overlay(alignment: .top) { banner }
-        .sensoryFeedback(.impact(weight: .light), trigger: page.draft?.id) { _, id in id?.hasPrefix("new-") == true }
-        .sensoryFeedback(.success, trigger: page.sent) { _, sent in sent }
-        .onAppear { page.leave = { dismiss() } }
+        Web(view: page.view)
+            .ignoresSafeArea(edges: .bottom)
+            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { page.floor = $0 }
+            .overlay { failure }
+            .safeAreaInset(edge: .top, spacing: 0) { banner }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { bar }
+            .sheet(item: $page.draft) { draft in Note(draft: draft, page: page) }
+            .sensoryFeedback(.impact(weight: .light), trigger: page.draft?.id) { _, id in id?.hasPrefix("new-") == true }
+            .sensoryFeedback(.success, trigger: page.sent) { _, sent in sent }
+            .onAppear { page.leave = { dismiss() } }
     }
 
     @ToolbarContentBuilder private var bar: some ToolbarContent {
         ToolbarItem(placement: .bottomBar) {
-            Button("Back", systemImage: "chevron.left", action: back)
-        }
-        ToolbarSpacer(.flexible, placement: .bottomBar)
-        ToolbarItem(placement: .bottomBar) {
-            Button("Pin notes", systemImage: page.pinning ? "pin.fill" : "pin", action: pin)
+            Button("Pin Notes", systemImage: page.pinning ? "pin.fill" : "pin", action: pin)
                 .tint(page.pinning ? Color.accentColor : Color.primary)
                 .disabled(!page.live)
         }
+        ToolbarSpacer(.flexible, placement: .bottomBar)
         ToolbarItem(placement: .bottomBar) {
             Button(action: send) {
                 Image(systemName: page.sent ? "clock" : "paperplane")
@@ -84,47 +71,6 @@ struct PageView: View {
         page.call("document.dispatchEvent(new Event('bridge:send'))")
     }
 
-    private func composer(_ draft: Page.Draft) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Button("Cancel") { finish("cancel") }
-                if draft.saved { Button("Delete", role: .destructive) { finish("delete") }.padding(.leading, 12) }
-                Spacer()
-                Button("Save") { finish("save") }
-                    .buttonStyle(.glassProminent)
-                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
-            if draft.lost {
-                Text("Pointing at nothing now").font(.footnote).foregroundStyle(.secondary)
-            }
-            TextField("What about this?", text: $text, axis: .vertical)
-                .lineLimit(1...6)
-                .focused($typing)
-        }
-        .padding(.horizontal, 20)
-        .padding(.top, 14)
-        .padding(.bottom, 16)
-        .background(.thickMaterial, in: UnevenRoundedRectangle(topLeadingRadius: 24, topTrailingRadius: 24))
-        .background(alignment: .bottom) { Rectangle().fill(.thickMaterial).frame(height: 400).offset(y: 400).ignoresSafeArea() }
-        .transition(.move(edge: .bottom))
-        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { page.reveal(above: $0) }
-        .onAppear {
-            text = draft.text
-            typing = true
-        }
-    }
-
-    private func finish(_ action: String) {
-        guard let draft = page.draft else { return }
-        typing = false
-        withAnimation(.smooth(duration: 0.3)) { page.draft = nil }
-        page.finish(draft.id, action, text)
-    }
-
-    private func back() {
-        if page.view.canGoBack { page.view.goBack() } else { dismiss() }
-    }
-
     @ViewBuilder private var failure: some View {
         switch page.reach {
         case .asleep: ContentUnavailableView("The Mac is asleep", systemImage: "moon", description: Text("The page comes back when it wakes.")).background(.background)
@@ -139,10 +85,11 @@ struct PageView: View {
             Text(page.banner)
                 .font(.footnote)
                 .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
                 .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .glassEffect()
-                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity)
+                .background(.bar)
                 .transition(.opacity)
         }
     }
@@ -157,7 +104,7 @@ private struct Web: UIViewRepresentable {
 @Observable final class Page: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
     enum Reach { case ready, asleep, closed, gone }
 
-    struct Draft: Equatable {
+    struct Draft: Equatable, Identifiable {
         let id: String
         let text: String
         let saved: Bool
@@ -244,10 +191,8 @@ private struct Web: UIViewRepresentable {
             notes = body["notes"] as? Int ?? 0
             withAnimation { banner = body["banner"] as? String ?? "" }
         case "compose":
-            withAnimation(.smooth(duration: 0.3)) {
-                draft = Draft(id: body["id"] as? String ?? "", text: body["text"] as? String ?? "", saved: body["saved"] as? Bool ?? false,
-                              lost: body["lost"] as? Bool ?? false, top: body["top"] as? CGFloat ?? 0, bottom: body["bottom"] as? CGFloat ?? 0)
-            }
+            draft = Draft(id: body["id"] as? String ?? "", text: body["text"] as? String ?? "", saved: body["saved"] as? Bool ?? false,
+                          lost: body["lost"] as? Bool ?? false, top: body["top"] as? CGFloat ?? 0, bottom: body["bottom"] as? CGFloat ?? 0)
         default: break
         }
     }
@@ -315,30 +260,50 @@ private final class Relay: NSObject, WKScriptMessageHandler {
     }
 }
 
-private struct SwipeBack: UIViewControllerRepresentable {
-    func makeUIViewController(context: Context) -> Controller { Controller() }
-    func updateUIViewController(_ controller: Controller, context: Context) {}
+private struct Note: View {
+    let draft: Page.Draft
+    let page: Page
+    @State private var text = ""
+    @State private var done = false
+    @FocusState private var typing: Bool
 
-    final class Controller: UIViewController, UIGestureRecognizerDelegate {
-        private var previous: [(gesture: UIGestureRecognizer, delegate: (any UIGestureRecognizerDelegate)?)] = []
-
-        override func viewDidAppear(_ animated: Bool) {
-            super.viewDidAppear(animated)
-            guard previous.isEmpty, let navigation = navigationController else { return }
-            for gesture in [navigation.interactivePopGestureRecognizer, navigation.interactiveContentPopGestureRecognizer].compactMap(\.self) {
-                previous.append((gesture, gesture.delegate))
-                gesture.delegate = self
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("What about this?", text: $text, axis: .vertical)
+                        .lineLimit(2...4)
+                        .focused($typing)
+                } footer: {
+                    if draft.lost { Text("Pointing at nothing now") }
+                }
+                if draft.saved {
+                    Section { Button("Delete Note", role: .destructive) { finish("delete") } }
+                }
+            }
+            .navigationTitle(draft.saved ? "Note" : "New Note")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(role: .cancel) { finish("cancel") } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(role: .confirm) { finish("save") }
+                        .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
             }
         }
-
-        override func viewWillDisappear(_ animated: Bool) {
-            super.viewWillDisappear(animated)
-            for (gesture, delegate) in previous { gesture.delegate = delegate }
-            previous = []
+        .presentationDetents([.height(draft.saved ? 280 : 200)])
+        .presentationBackground(Color(uiColor: .systemGroupedBackground))
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { page.reveal(above: $0) }
+        .onAppear {
+            text = draft.text
+            typing = true
         }
+        .onDisappear { if !done { page.finish(draft.id, "close", text) } }
+    }
 
-        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
-            (navigationController?.viewControllers.count ?? 0) > 1
-        }
+    private func finish(_ action: String) {
+        done = true
+        page.finish(draft.id, action, text)
+        page.draft = nil
     }
 }
