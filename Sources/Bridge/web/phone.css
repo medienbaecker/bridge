@@ -528,18 +528,6 @@ html:has(.bridge-phone-home) { background: var(--bridge-phone-column); }
   position: absolute;
   inset: -11px;
 }
-.bridge-phone-hint {
-  display: none;
-  margin: 0 auto;
-  padding: 0 16px;
-  border-radius: 24px;
-  color: var(--bridge-phone-label);
-  font: 15px/48px -apple-system, system-ui, sans-serif;
-  white-space: nowrap;
-  transition: opacity 0.15s ease-out, display 0.15s allow-discrete;
-  @starting-style { opacity: 0; }
-}
-:root[data-bridge-pinning]:not(:has(.bridge-composer:popover-open)) .bridge-phone-hint { display: block; }
 .bridge-phone-send { position: relative; }
 .bridge-phone-send[data-count]:not([data-count=""])::after {
   content: attr(data-count);

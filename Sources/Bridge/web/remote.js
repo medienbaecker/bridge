@@ -46,7 +46,7 @@
   const bar = () => {
     const toolbar = document.createElement('div');
     toolbar.className = 'bridge-phone-bar';
-    toolbar.innerHTML = `<a class="bridge-phone-back bridge-phone-glass" href="/" aria-label="Pages">${icons.back}</a><span class="bridge-phone-hint bridge-phone-glass">Tap to comment</span><label class="bridge-phone-haptic" aria-hidden="true"><input type="checkbox" switch tabindex="-1"></label><div class="bridge-phone-actions bridge-phone-glass"><button type="button" class="bridge-phone-note" aria-label="Pin notes" aria-pressed="false">${icons.pin}</button><button type="button" class="bridge-phone-send" aria-label="Send"><span>${icons.send}</span><span>${icons.sent}</span></button></div>`;
+    toolbar.innerHTML = `<a class="bridge-phone-back bridge-phone-glass" href="/" aria-label="Pages">${icons.back}</a><label class="bridge-phone-haptic" aria-hidden="true"><input type="checkbox" switch tabindex="-1"></label><div class="bridge-phone-actions bridge-phone-glass"><button type="button" class="bridge-phone-note" aria-label="Pin notes" aria-pressed="false">${icons.pin}</button><button type="button" class="bridge-phone-send" aria-label="Send"><span>${icons.send}</span><span>${icons.sent}</span></button></div>`;
     const note = toolbar.querySelector('.bridge-phone-note');
     const root = document.documentElement;
     note.addEventListener('click', () => globalThis.__bridge?.pinning(!root.hasAttribute('data-bridge-pinning')));
