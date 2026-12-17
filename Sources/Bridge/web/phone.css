@@ -55,6 +55,8 @@
 
 html:has(.bridge-phone-bar) {
   --bridge-phone-bar-bottom: max(10px, calc(env(safe-area-inset-bottom) - 14px));
+  box-sizing: border-box;
+  min-height: calc(100svh + env(safe-area-inset-top));
   padding-top: env(safe-area-inset-top);
   padding-bottom: calc(var(--bridge-phone-bar-bottom) + 64px);
   scroll-padding-bottom: calc(var(--bridge-phone-bar-bottom) + 64px);
@@ -152,6 +154,15 @@ html:has(.bridge-phone-bar) {
 }
 .bridge-phone-home .bridge-phone-bar::before { background: linear-gradient(transparent, var(--bridge-phone-column) 55%); }
 html:has(.bridge-phone-home) { background: var(--bridge-phone-column); }
+.bridge-phone-home .bridge-phone-bar { bottom: calc(var(--bridge-phone-bar-bottom) + var(--bridge-phone-keyboard, 0px)); }
+.bridge-phone-home .bridge-phone-bar::before { bottom: var(--bridge-phone-keyboard, 0px); }
+[data-bridge-typing] .bridge-phone-home .bridge-phone-bar { bottom: calc(8px + var(--bridge-phone-keyboard)); }
+.bridge-phone-rows:not(:has(li:not([hidden])))::after {
+  content: "No pages match.";
+  display: block;
+  padding: 12px 14px;
+  color: var(--bridge-phone-secondary);
+}
 .bridge-phone-search,
 [data-undo] .bridge-phone-undo {
   flex: 1;

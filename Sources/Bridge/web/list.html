@@ -219,7 +219,14 @@ undo.querySelector('button').addEventListener('click', () => {
   undoing?.().then(refresh);
   undoing = null;
 });
-search.addEventListener('input', show);
+search.addEventListener('input', () => { show(); scrollTo(0, 0); });
+const dock = () => {
+  const keyboard = Math.max(0, innerHeight - visualViewport.height - visualViewport.offsetTop);
+  root.style.setProperty('--bridge-phone-keyboard', `${keyboard}px`);
+  root.toggleAttribute('data-bridge-typing', keyboard > 0);
+};
+visualViewport.addEventListener('resize', dock);
+visualViewport.addEventListener('scroll', dock);
 addEventListener('hashchange', () => { show(); open(false); });
 const refresh = async () => {
   if (busy()) return pending = true;
