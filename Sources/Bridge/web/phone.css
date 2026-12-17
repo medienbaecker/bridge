@@ -489,13 +489,18 @@ html:has(.bridge-phone-home) { background: var(--bridge-phone-column); }
   box-shadow: 0 -6px 24px rgb(0 0 0 / 0.12), 0 0 0 0.5px color-mix(in srgb, CanvasText 12%, transparent);
   font: 17px/1.35 -apple-system, system-ui, sans-serif;
 }
+:root .bridge-composer:popover-open {
+  display: flex;
+  flex-direction: column;
+}
 :root .bridge-composer textarea {
-  padding: 14px 0 4px;
+  padding: 4px 0 14px;
   min-height: calc(2lh + 18px);
   max-height: calc(6lh + 18px);
 }
 :root .bridge-composer .bridge-bar {
-  padding: 0 0 8px;
+  order: -1;
+  padding: 8px 0 0;
   border-top: 0;
 }
 :root .bridge-composer .bridge-bar > :first-child { margin-left: -8px; }
