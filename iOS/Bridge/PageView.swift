@@ -142,6 +142,8 @@ private struct Web: UIViewRepresentable {
         view.isInspectable = true
         view.scrollView.keyboardDismissMode = .interactive
         view.scrollView.contentInsetAdjustmentBehavior = .never
+        view.isOpaque = false
+        view.backgroundColor = .systemBackground
         view.load(URLRequest(url: url))
     }
 

@@ -108,6 +108,12 @@ struct Entry: Decodable, Identifiable, Hashable {
         post("cross", ["page": entry.page, "crossed": crossed])
     }
 
+    func read(_ entry: Entry) {
+        guard entry.state == "unread" else { return }
+        entries[entry.page]?.state = "read"
+        post("read", ["page": entry.page])
+    }
+
     func remove(_ entry: Entry) {
         for index in scopes.indices { scopes[index].pages.removeAll { $0 == entry.page } }
         undo = Undo(label: "Removed", page: entry.page, path: "restore", body: [:])

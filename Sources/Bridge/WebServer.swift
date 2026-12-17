@@ -204,6 +204,8 @@ final class WebServer {
             message(request, connection)
         case ("POST", "/cross"):
             cross(request, connection)
+        case ("POST", "/read"):
+            markRead(request, connection)
         case ("POST", "/remove"):
             remove(request, connection)
         case ("POST", "/restore"):
@@ -273,6 +275,14 @@ final class WebServer {
             return respond(connection, 400, "text/plain", Data("Bad request".utf8))
         }
         model.cross([location], crossed)
+        respond(connection, 200, "application/json", Data("{}".utf8))
+    }
+
+    private func markRead(_ request: Request, _ connection: NWConnection) {
+        guard let body = Self.json(request), let location = body["page"] as? String, served(location) else {
+            return respond(connection, 400, "text/plain", Data("Bad request".utf8))
+        }
+        model.markRead(location)
         respond(connection, 200, "application/json", Data("{}".utf8))
     }
 

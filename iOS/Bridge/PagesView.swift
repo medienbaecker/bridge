@@ -23,7 +23,10 @@ struct PagesView: View {
             .navigationDestination(for: Route.self) { route in
                 switch route {
                 case .scope(let id): ScopeView(library: library, id: id)
-                case .page(let entry): if let url = library.url(of: entry) { PageView(url: url, server: library.server, title: entry.title) }
+                case .page(let entry):
+                    if let url = library.url(of: entry) {
+                        PageView(url: url, server: library.server, title: entry.title).onAppear { library.read(entry) }
+                    }
                 }
             }
         }
