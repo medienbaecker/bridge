@@ -109,7 +109,7 @@ struct ScopeView: View {
             .padding(.trailing, 16)
             .frame(height: 48)
             .glassEffect()
-            .padding(.bottom, 72)
+            .padding(.bottom, 8)
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .task(id: undo) {
                 try? await Task.sleep(for: .seconds(5))
