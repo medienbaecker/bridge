@@ -374,7 +374,7 @@ final class WebServer {
         let api = inline(.array(page.sidecar.questions.map { .string($0) }))
         let proposed = inline(.object(page.sidecar.proposed))
         return """
-        <meta class="bridge-remote" name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+        <meta class="bridge-remote" name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
         \(Self.app)
         <script class="bridge-remote">window.__bridgePhone = \(inline(.object(["banner": page.currentBanner.map(JSONValue.string) ?? .null, "version": .string(Self.version)])));</script>
         <script class="bridge-remote" src="/bridge/runtime.js?v=\(Self.version)"></script>
