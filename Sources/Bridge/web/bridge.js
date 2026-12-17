@@ -846,7 +846,8 @@ function __bridgeInit(options) {
   const within = (value, least, most) => Math.min(Math.max(value, least), most);
 
   pins.anchor = function (x, y) {
-    const el = document.elementsFromPoint(x, y).find((e) => !ours(e)) || root;
+    let el = document.elementsFromPoint(x, y).find((e) => !ours(e)) || root;
+    while (el.ownerSVGElement) el = el.ownerSVGElement;
     const rect = el.getBoundingClientRect();
     const fraction = (v) => (Number.isFinite(v) ? v : 0.5);
     const text = el === root || el === document.body ? '' : textOf(el).slice(0, 80);
