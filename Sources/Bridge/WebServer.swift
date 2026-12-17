@@ -10,13 +10,8 @@ final class WebServer {
 
     static let script = Data((try! String(contentsOf: web.appendingPathComponent("remote.js"), encoding: .utf8) + "\n" + Page.runtime).utf8)
 
-    static let listTemplate = try! String(contentsOf: web.appendingPathComponent("list.html"), encoding: .utf8)
-
     static let shell: [String: (file: String, type: String)] = [
-        "/sw.js": ("sw.js", "text/javascript; charset=utf-8"),
-        "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
         "/bridge/phone.css": ("phone.css", "text/css; charset=utf-8"),
-        "/bridge/icon.png": ("icon.png", "image/png"),
     ]
 
     static let version = String(UUID().uuidString.prefix(8))
@@ -24,14 +19,6 @@ final class WebServer {
     static func caching(_ request: Request) -> [String: String] {
         request.query["v"] == version ? ["Cache-Control": "public, max-age=31536000, immutable"] : [:]
     }
-
-    static let app = """
-    <link class="bridge-remote" rel="manifest" href="/manifest.webmanifest">
-    <link class="bridge-remote" rel="apple-touch-icon" href="/bridge/icon.png?v=\(version)">
-    <meta class="bridge-remote" name="apple-mobile-web-app-capable" content="yes">
-    <meta class="bridge-remote" name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link class="bridge-remote" rel="stylesheet" href="/bridge/phone.css?v=\(version)">
-    """
 
     struct Stream {
         let page: String
@@ -187,8 +174,6 @@ final class WebServer {
             return respond(connection, 421, "text/plain", Data("Misdirected request".utf8))
         }
         switch (request.method, request.path) {
-        case ("GET", "/"):
-            respond(connection, 200, "text/html; charset=utf-8", Data(listDocument().utf8))
         case ("GET", "/list.json"):
             respond(connection, 200, "application/json", Data(JSON.string(listData(), pretty: false).utf8))
         case ("GET", "/bridge/runtime.js"):
@@ -387,7 +372,7 @@ final class WebServer {
         let proposed = inline(.object(page.sidecar.proposed))
         return """
         <meta class="bridge-remote" name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-        \(Self.app)
+        <link class="bridge-remote" rel="stylesheet" href="/bridge/phone.css?v=\(Self.version)">
         <script class="bridge-remote">window.__bridgePhone = \(inline(.object(["banner": page.currentBanner.map(JSONValue.string) ?? .null, "version": .string(Self.version)])));</script>
         <script class="bridge-remote" src="/bridge/runtime.js?v=\(Self.version)"></script>
         <script class="bridge-remote">__bridgeInit(\(inline(.object(settings))));</script>
@@ -406,14 +391,6 @@ final class WebServer {
         (entries(crossed: false).map { "\($0.location) \($0.title) \($0.unread) \(model.status(of: $0)) \(model.waits($0))" }
             + entries(crossed: true).map { "\($0.location) \($0.title)" }).joined(separator: "\n")
     }
-
-    static let icons = [
-        "waiting": #"<svg viewBox="0 0 24 24"><path d="M3 13h5l1.5 2.5h5L16 13h5"/><path d="M3 13v5a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5l-2.6-7.2A2 2 0 0 0 16.5 4.5h-9a2 2 0 0 0-1.9 1.3Z"/><path d="M8.5 8h7M7.5 10.5h9"/></svg>"#,
-        "all": #"<svg viewBox="0 0 24 24"><path d="M3 15h5l1.5 2.5h5L16 15h5"/><path d="M3 15v3.5a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V15l-2.2-5.5H5.2Z"/><path d="M5.5 6.5h13M7 3.5h10"/></svg>"#,
-        "earlier": #"<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>"#,
-        "folder": #"<svg viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>"#,
-        "doc": #"<svg viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>"#,
-    ]
 
     private func listData() -> JSONValue {
         let drafts = Paths.drafts.path
@@ -446,46 +423,6 @@ final class WebServer {
                 ])
             }),
         ])
-    }
-
-    private func listDocument() -> String {
-        let drafts = Paths.drafts.path
-        let quiet = Set(model.quietProjects())
-        let names = Dictionary(model.listing.projects.map { ($0, model.name(ofProject: $0)) }, uniquingKeysWith: { first, _ in first })
-        let statuses = Dictionary(model.listing.bridges.map { ($0.location, model.status(of: $0)) }, uniquingKeysWith: { first, _ in first })
-        let projects = (model.listing.projects.contains(drafts) ? [drafts] : []) + model.listing.projects.filter { $0 != drafts && !quiet.contains($0) }
-        let scopes: [(id: String, scope: Scope, icon: String)] = [("waiting", .waiting, "waiting"), ("all", .all, "all"), ("earlier", .earlier, "earlier")]
-            + projects.map { ("project:" + $0, .project($0), $0 == drafts ? "doc" : "folder") }
-        func row(_ entry: BridgeEntry, subtitle: Bool) -> String {
-            let state = entry.crossed ? "crossed" : statuses[entry.location] == "sent" ? "sent" : entry.unread ? "unread" : "read"
-            let title = entry.crossed ? "<s>\(Self.escape(entry.title))</s>" : Self.escape(entry.title)
-            let spoken = ["unread", "sent"].contains(state) ? "<i class=\"bridge-phone-hidden\">, \(state)</i>" : ""
-            let agent = entry.session.isEmpty ? 0 : Model.colourIndex(of: entry.session) + 1
-            let project = subtitle ? "<span>\(Self.escape(names[entry.project] ?? model.name(ofProject: entry.project)))</span>" : ""
-            let verb = entry.crossed ? "Uncross" : "Cross off"
-            let action = "<div class=\"bridge-phone-swipe\"><button type=\"button\" class=\"bridge-phone-remove\" tabindex=\"-1\" aria-label=\"Remove \(Self.escape(entry.title))\"><b>Remove</b></button>"
-                + "<button type=\"button\" class=\"bridge-phone-cross\" tabindex=\"-1\" aria-label=\"\(verb) \(Self.escape(entry.title))\"><b>\(verb)</b></button></div>"
-            return "<li data-state=\"\(state)\" data-page=\"\(Self.escape(entry.location))\"><a href=\"\(Self.escape(Self.url("/p" + entry.location)))\"><b>\(title)</b>\(spoken)<em data-agent=\"\(agent)\"></em><time>\(SidebarController.ago(entry.presentedAt))</time>\(project)</a>\(action)</li>"
-        }
-        func link(_ item: (id: String, scope: Scope, icon: String)) -> String {
-            let count = ScopeCell.count(of: item.scope, model: model)
-            return "<a href=\"#\(Self.escape(item.id.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed) ?? item.id))\">\(Self.icons[item.icon]!)<b>\(Self.escape(ScopeCell.name(of: item.scope, model: model)))</b><small>\(count > 0 && !item.id.hasPrefix("project:") ? String(count) : "")</small></a>"
-        }
-        let sidebar = scopes.prefix(3).map(link).joined() + "<hr>" + scopes.dropFirst(3).map(link).joined()
-        let lists = scopes.map { item in
-            let shown = model.bridges(in: item.scope).filter { !model.isDraft($0) }
-            let rows = shown.isEmpty ? "<li class=\"bridge-phone-empty\">Nothing here.</li>" : shown.map { row($0, subtitle: !item.id.hasPrefix("project:")) }.joined(separator: "\n")
-            return """
-            <section class="bridge-phone-list" data-screen="\(Self.escape(item.id))" hidden>
-            <h1>\(Self.escape(ScopeCell.name(of: item.scope, model: model)))</h1>
-            <ul class="bridge-phone-rows">\(rows)</ul>
-            </section>
-            """
-        }.joined(separator: "\n")
-        return Self.listTemplate
-            .replacingOccurrences(of: "<!-- head -->", with: Self.app)
-            .replacingOccurrences(of: "<!-- sidebar -->", with: sidebar)
-            .replacingOccurrences(of: "<!-- lists -->", with: lists)
     }
 
     nonisolated static func url(_ path: String) -> String {

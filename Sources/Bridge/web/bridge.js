@@ -843,7 +843,7 @@ function __bridgeInit(options) {
   const nth = (el) => (el.parentElement ? [...el.parentElement.children].filter((c) => c.localName === el.localName).indexOf(el) : 0);
 
   const pins = { list: [], els: new Map(), boxes: new Map(), drafts: {}, pending: null, dragging: null, mode: null };
-  const furniture = (el) => !!el?.closest?.('.bridge-pin, .bridge-composer, .bridge-box, .bridge-agents, .bridge-phone-bar, .bridge-phone-banner');
+  const furniture = (el) => !!el?.closest?.('.bridge-pin, .bridge-composer, .bridge-box, .bridge-agents');
   const within = (value, least, most) => Math.min(Math.max(value, least), most);
 
   pins.anchor = function (x, y) {

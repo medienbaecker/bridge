@@ -23,8 +23,7 @@ path=$(python3 -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.argv[1]
 post() { curl -s -X POST -H 'Content-Type: application/json' --data "$2" "$base/message?page=$(python3 -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$page")&client=$1"; }
 js() { bridge --js "$page" "$1"; }
 
-list=$(curl -s "$base/")
-check "1 the list links the page by its path" "$(printf '%s' "$list" | grep -q "href=\"/p$path\"" && echo yes)" "yes"
+check "1 the app's list names the page by its path" "$(curl -s "$base/list.json" | jq -r --arg p "$page" '[.pages[] | select(.page == $p)] | length')" "1"
 doc=$(curl -s "$base/p$path")
 check "2 the page arrives with the runtime" "$(printf '%s' "$doc" | grep -c 'src="/bridge/runtime.js?v=')" "1"
 check "   its image is linked by absolute path" "$(printf '%s' "$doc" | grep -o "src=\"$CASE_DIR/pages/shot.png\"" | head -1)" "src=\"$CASE_DIR/pages/shot.png\""
@@ -38,8 +37,8 @@ check "   a file elsewhere that the page's CSS names is served" "$(curl -s -o /d
 check "   a file elsewhere that the page never names is not" "$(curl -s -o /dev/null -w '%{http_code}' "$base$CASE_DIR/elsewhere/secret.txt")" "404"
 check "   nor one outside it" "$(curl -s -o /dev/null -w '%{http_code}' "$base/etc/hosts")" "404"
 check "   nor one reached through .." "$(curl -s -o /dev/null -w '%{http_code}' --path-as-is "$base$CASE_DIR/pages/../../../../../../etc/hosts")" "404"
-check "   a Tailscale host is served" "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: mac.tail1234.ts.net:8443' "$base/")" "200"
-check "   another Host is refused" "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example' "$base/")" "421"
+check "   a Tailscale host is served" "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: mac.tail1234.ts.net:8443' "$base/list.json")" "200"
+check "   another Host is refused" "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example' "$base/list.json")" "421"
 check "   a stream for a page the phone may not open is refused" "$(curl -s -o /dev/null -w '%{http_code}' "$base/events?page=/etc/hosts&client=x")" "400"
 check "   a message that is not JSON is refused" "$(curl -s -o /dev/null -w '%{http_code}' -X POST --data '{"type":"send"}' "$base/message?page=$path&client=x")" "400"
 
@@ -64,26 +63,27 @@ cp "$CASE_DIR/elsewhere/back.png" "$CASE_DIR/pages/shot.png"; touch "$CASE_DIR/p
 check "   a rewritten image reaches the phone as a refresh" "$(grep 'refreshMedia' "$CASE_DIR/events" | tail -1 | sed 's/^data: //' | jq -r --arg p "$CASE_DIR/pages/shot.png" '.args.changed | has($p)')" "true"
 
 check "8 a message only the Mac handles is answered with nothing" "$(post phone '{"type":"quote","spec":"/etc/hosts"}')" '{"value":null}'
-check "   a length below zero is not a crash" "$(printf 'POST /message HTTP/1.1\r\nHost: localhost:%s\r\nContent-Length: -1\r\n\r\n' "$BRIDGE_SERVE_PORT" | nc -w 1 localhost "$BRIDGE_SERVE_PORT"; curl -s -o /dev/null -w '%{http_code}' "$base/")" "200"
+check "   a length below zero is not a crash" "$(printf 'POST /message HTTP/1.1\r\nHost: localhost:%s\r\nContent-Length: -1\r\n\r\n' "$BRIDGE_SERVE_PORT" | nc -w 1 localhost "$BRIDGE_SERVE_PORT"; curl -s -o /dev/null -w '%{http_code}' "$base/list.json")" "200"
 
-in_screen() { curl -s "$base/" | sed -n "\\|data-screen=\"$1\"|,\\|</section>|p" | grep -c "href=\"/p$path\"><b>$2"; }
-check "9 an open page is listed in All and in its project, not in Earlier" "$(in_screen all '[^<]') $(in_screen "project:$CASE_DIR/pages" '[^<]') $(in_screen earlier '')" "1 1 0"
-check "   its project is in the sidebar" "$(curl -s "$base/" | sed -n '/bridge-phone-sidebar/,/<\/nav>/p' | grep -c "<b>pages</b>")" "1"
+in_scope() { curl -s "$base/list.json" | jq -r --arg p "$page" --arg s "$1" '[.scopes[] | select(.id == $s) | .pages[] | select(. == $p)] | length'; }
+state() { curl -s "$base/list.json" | jq -r --arg p "$page" '.pages[] | select(.page == $p) | .state'; }
+check "9 an open page is listed in All and in its project, not in Earlier" "$(in_scope all) $(in_scope "project:$CASE_DIR/pages") $(in_scope earlier)" "1 1 0"
+check "   its project is a list" "$(curl -s "$base/list.json" | jq -r --arg s "project:$CASE_DIR/pages" '[.scopes[] | select(.id == $s) | .name] | join(" ")')" "pages"
 bridge --cross "$page" >/dev/null; settle 0.4
-check "   crossed, it stays in All struck through and moves to Earlier" "$(in_screen all '<s>') $(in_screen earlier '<s>')" "1 1"
+check "   crossed, it stays in All and moves to Earlier" "$(state) $(in_scope all) $(in_scope earlier)" "crossed 1 1"
 check "   and still opens" "$(curl -s -o /dev/null -w '%{http_code}' "$base/p$path")" "200"
 cross() { curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data "$(jq -cn --arg p "$1" --argjson c "$2" '{page: $p, crossed: $c}')" "$base/cross"; }
-check "   its row offers Uncross" "$(curl -s "$base/" | grep "href=\"/p$path\"" | grep -c 'aria-label="Uncross ')" "2"
-check "10 the phone uncrosses it" "$(cross "$page" false) $(in_screen all '[^<]') $(in_screen earlier '')" "200 1 0"
-check "   and crosses it again" "$(cross "$page" true) $(in_screen all '<s>')" "200 1"
+check "10 the phone uncrosses it" "$(cross "$page" false) $(state) $(in_scope earlier)" "200 sent 0"
+check "   and crosses it again" "$(cross "$page" true) $(state)" "200 crossed"
 check "   a page Bridge doesn't list is refused" "$(cross /etc/hosts true)" "400"
 check "   so is a form post" "$(curl -s -o /dev/null -w '%{http_code}' -X POST --data 'page=x&crossed=true' "$base/cross")" "400"
 send() { curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data "$(jq -cn --arg p "$2" '{page: $p}')" "$base/$1"; }
-check "11 the phone removes it from the list, leaving its file" "$(send remove "$page") $(in_screen all '') $(test -f "$page" && echo kept)" "200 0 kept"
-check "   Undo puts it back" "$(send restore "$page") $(in_screen all '<s>')" "200 1"
+check "11 the phone removes it from the list, leaving its file" "$(send remove "$page") $(in_scope all) $(test -f "$page" && echo kept)" "200 0 kept"
+check "   Undo puts it back" "$(send restore "$page") $(in_scope all)" "200 1"
 check "   only once" "$(send restore "$page")" "400"
 check "   a page Bridge doesn't list can't be removed" "$(send remove /etc/hosts)" "400"
-check "12 the app manifest, service worker and icon are served" "$(for f in manifest.webmanifest sw.js bridge/icon.png bridge/phone.css; do curl -s -o /dev/null -w '%{http_code} ' "$base/$f"; done)" "200 200 200 200 "
+check "12 the web app is gone: no list page, service worker, manifest or icon" "$(for f in '' sw.js manifest.webmanifest bridge/icon.png; do curl -s -o /dev/null -w '%{http_code} ' "$base/$f"; done)" "404 404 404 404 "
+check "   the pin styles are still served" "$(curl -s -o /dev/null -w '%{http_code}' "$base/bridge/phone.css")" "200"
 list=$(curl -s "$base/list.json")
 check "13 the app's list names each page once, with its state" "$(printf '%s' "$list" | jq -r --arg p "$page" '[.pages[] | select(.page == $p)] | length, .[0].title, .[0].state, .[0].project' | tr '\n' ' ')" "1 Phone crossed pages "
 check "   its lists point at it by path, a crossed one in All and Earlier" "$(printf '%s' "$list" | jq -r --arg p "$page" '[.scopes[] | select(.pages | index($p)) | .id] | join(" ")')" "all earlier"
