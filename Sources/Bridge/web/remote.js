@@ -67,6 +67,7 @@
       if (!records.some((record) => [...record.addedNodes].some((node) => node.classList?.contains('bridge-pin')))) return;
       const focused = document.activeElement;
       haptic.click();
+      haptic.firstElementChild.blur();
       focused?.focus({ preventScroll: true });
     }).observe(root, { childList: true });
     count();
@@ -84,6 +85,7 @@
   const dock = () => {
     const keyboard = Math.max(0, innerHeight - visualViewport.height - visualViewport.offsetTop);
     document.documentElement.style.setProperty('--bridge-phone-keyboard', `${keyboard}px`);
+    document.documentElement.toggleAttribute('data-bridge-typing', !!document.activeElement?.closest('.bridge-composer'));
     const sheet = document.querySelector('.bridge-composer:popover-open');
     const pin = document.querySelector('.bridge-pin[data-open]');
     if (!sheet || !pin) return;

@@ -487,7 +487,7 @@ html:has(.bridge-phone-home) { background: var(--bridge-phone-column); }
   border-top: 0;
 }
 :root .bridge-composer .bridge-bar > :first-child { margin-left: -8px; }
-:root .bridge-composer:focus-within { padding-bottom: 0; }
+:root[data-bridge-typing] .bridge-composer { padding-bottom: 0; }
 :root .bridge-composer button {
   height: 44px;
   padding: 0 8px;
