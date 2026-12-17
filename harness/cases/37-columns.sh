@@ -11,7 +11,7 @@ mk() { mkdir -p "$CASE_DIR/$1"; printf '<!doctype html><title>%s</title><fieldse
 mk Sampleproject "Sample 1" k1; mk Sampleproject "Sample 2" k2; mk inbox "Inbox 1" i1
 (cd "$CASE_DIR/Sampleproject" && bridge k1.html && bridge k2.html); (cd "$CASE_DIR/inbox" && bridge i1.html); wait_ready; settle 0.5
 state=$(bridge --state)
-check_json "Waiting and All head the projects column, then the projects, newest first" "$state" '[.projects.rows[].name] | join(",")' "Waiting,All,inbox,Sampleproject"
+check_json "Waiting and All head the projects column, then the projects by name" "$state" '[.projects.rows[].name] | join(",")' "Waiting,All,Inbox,Sampleproject"
 check_json "counts: three waiting, three in all, one and two in the projects" "$state" '[.projects.rows[].count] | join(",")' "3,3,1,2"
 bridge --do project "$(printf '%s' "$state" | jq -r '.projects.rows[3].key')" >/dev/null; settle 0.3
 check_json "selecting a project shows only its bridges, newest first" "$(bridge --state)" '[.bridgesColumn[] | split("/") | last] | join(",")' "k2.html,k1.html"

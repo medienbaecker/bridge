@@ -65,6 +65,12 @@ public enum Paths {
     public static var freezePage: URL { stateDir.appendingPathComponent("freeze/screen.html") }
     public static func inDrafts(_ location: String) -> Bool { location.hasPrefix(drafts.path + "/") }
 
+    public static func pagesFolder(of location: String) -> String? {
+        guard location.hasPrefix(pages.path + "/") else { return nil }
+        let parts = location.dropFirst(pages.path.count + 1).split(separator: "/")
+        return parts.count > 1 ? pages.appendingPathComponent(String(parts[0])).path : nil
+    }
+
     public static func id(for location: String) -> String {
         let digest = SHA256.hash(data: Data(location.utf8))
         return digest.prefix(6).map { String(format: "%02x", $0) }.joined()

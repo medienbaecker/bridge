@@ -15,15 +15,15 @@ repo
 bridge --do project all >/dev/null; settle 0.4
 sub() { bridge --state | jq -r --arg l "$page" '[.sidebar[].bridges[] | select(.location == $l)][0].subtitle'; }
 
-check "without a registry it says only what it knows" "$(sub)" "pages · no agent waiting"
+check "without a registry it says only what it knows" "$(sub)" "Pages · no agent waiting"
 claude_session "$S" busy; settle 2.5
-check "a live session hears it, even mid-turn" "$(sub)" "pages"
+check "a live session hears it, even mid-turn" "$(sub)" "Pages"
 end_session "$S"; mkdir -p "$BRIDGE_CLAUDE_SESSIONS"; settle 2.5
-check "the session ended" "$(sub)" "pages · session ended"
+check "the session ended" "$(sub)" "Pages · session ended"
 sleep 0 & dead=$!; wait "$dead"
 printf '{"pid":%s,"sessionId":"%s","status":"idle","messagingSocketPath":"/tmp/none.sock"}' "$dead" "$S" > "$BRIDGE_CLAUDE_SESSIONS/$dead.json"
 settle 2.5
-check "or its process is, whatever the file says" "$(sub)" "pages · session ended"
+check "or its process is, whatever the file says" "$(sub)" "Pages · session ended"
 
 for i in 1 2; do (cd "$CASE_DIR/pages" && echo "$i" > "f$i" && git add -A && git -c user.name=t -c user.email=t@t commit -qm "c$i"); done
 bridge --do select "$page" >/dev/null; settle 0.3

@@ -395,7 +395,7 @@ final class WebServer {
     private func listData() -> JSONValue {
         let drafts = Paths.drafts.path
         let quiet = Set(model.quietProjects())
-        let projects = (model.listing.projects.contains(drafts) ? [drafts] : []) + model.listing.projects.filter { $0 != drafts && !quiet.contains($0) }
+        let projects = (model.listing.projects.contains(drafts) ? [drafts] : []) + model.sortedProjects().filter { $0 != drafts && !quiet.contains($0) }
         let scopes: [(id: String, scope: Scope, icon: String)] = [("waiting", .waiting, "waiting"), ("all", .all, "all"), ("earlier", .earlier, "earlier")]
             + projects.map { ("project:" + $0, .project($0), $0 == drafts ? "doc" : "folder") }
         let names = Dictionary(model.listing.projects.map { ($0, model.name(ofProject: $0)) }, uniquingKeysWith: { first, _ in first })

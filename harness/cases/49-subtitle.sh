@@ -26,7 +26,7 @@ bridge --do resize "1179 800" >/dev/null; settle 0.5
 
 # What the rows carry, per scope.
 bridge --do project all >/dev/null; settle 0.4
-check_json "in All every row names the project it came from" "$(bridge --state)" '[.sidebar[].bridges[].subtitle | split(" · ")[0]] | sort | join(",")' "Cards,$long"
+check_json "in All every row names the project it came from" "$(bridge --state)" '[.sidebar[].bridges[].subtitle | split(" · ")[0]] | sort | join(",")' "Cards,${long//-/ }"
 one=$(bridge --state | jq -r '[.sidebar[] | select(.project == "Cards")][0] | "project:" + (.bridges[0].location | split("/")[:-1] | join("/"))')
 bridge --do project "$one" >/dev/null; settle 0.4
 check_json "in a project's own list it says nothing: the same word on every row is noise" "$(bridge --state)" '[.sidebar[].bridges[].subtitle | tostring] | unique | join(",")' "null"

@@ -18,12 +18,12 @@ settle 0.4
 
 bridge --do project all >/dev/null; settle 0.4
 s=$(bridge --state)
-check_json "two projects whose folders share a name are told apart by their parent" "$s" '[.projects.rows[].name | select(endswith("website"))] | sort | join(",")' "kunde-a/website,kunde-b/website"
-check_json "a name that is alone stays short" "$s" '[.projects.rows[].name | select(. == "einzeln")] | length' "1"
-check_json "a project row's tooltip is its full path" "$s" '[.projects.rows[] | select(.name == "kunde-a/website") | .toolTip] | first' "$CASE_DIR/kunde-a/website"
+check_json "two projects whose folders share a name are told apart by their parent" "$s" '[.projects.rows[].name | select(startswith("Website"))] | sort | join(",")' "Website (Kunde a),Website (Kunde b)"
+check_json "a name that is alone stays short" "$s" '[.projects.rows[].name | select(. == "Einzeln")] | length' "1"
+check_json "a project row's tooltip is its full path" "$s" '[.projects.rows[] | select(.name == "Website (Kunde a)") | .toolTip] | first' "$CASE_DIR/kunde-a/website"
 check_json "the smart scopes have none" "$s" '[.projects.rows[] | select(.key == "all") | .toolTip] | first' ""
-check_json "the row subtitles carry the same names" "$s" '[.sidebar[].bridges[].subtitle | split(" · ")[0]] | sort | join(",")' "einzeln,kunde-a/website,kunde-b/website"
-check_json "and so does the Send-to menu" "$s" '.agents | join(" | ")' "No page yet · kunde-b/website · idle"
+check_json "the row subtitles carry the same names" "$s" '[.sidebar[].bridges[].subtitle | split(" · ")[0]] | sort | join(",")' "Einzeln,Website (Kunde a),Website (Kunde b)"
+check_json "and so does the Send-to menu" "$s" '.agents | join(" | ")' "No page yet · Website (Kunde b) · idle"
 check_json "a title too long for its row truncates with an ellipsis" "$s" '[.sidebarGeometry.rows[].truncates] | all' "true"
 shot twins >/dev/null
 

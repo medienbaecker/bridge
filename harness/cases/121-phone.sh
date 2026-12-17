@@ -68,7 +68,7 @@ check "   a length below zero is not a crash" "$(printf 'POST /message HTTP/1.1\
 in_scope() { curl -s "$base/list.json" | jq -r --arg p "$page" --arg s "$1" '[.scopes[] | select(.id == $s) | .pages[] | select(. == $p)] | length'; }
 state() { curl -s "$base/list.json" | jq -r --arg p "$page" '.pages[] | select(.page == $p) | .state'; }
 check "9 an open page is listed in All and in its project, not in Earlier" "$(in_scope all) $(in_scope "project:$CASE_DIR/pages") $(in_scope earlier)" "1 1 0"
-check "   its project is a list" "$(curl -s "$base/list.json" | jq -r --arg s "project:$CASE_DIR/pages" '[.scopes[] | select(.id == $s) | .name] | join(" ")')" "pages"
+check "   its project is a list" "$(curl -s "$base/list.json" | jq -r --arg s "project:$CASE_DIR/pages" '[.scopes[] | select(.id == $s) | .name] | join(" ")')" "Pages"
 bridge --cross "$page" >/dev/null; settle 0.4
 check "   crossed, it stays in All and moves to Earlier" "$(state) $(in_scope all) $(in_scope earlier)" "crossed 1 1"
 check "   and still opens" "$(curl -s -o /dev/null -w '%{http_code}' "$base/p$path")" "200"
@@ -85,7 +85,7 @@ check "   a page Bridge doesn't list can't be removed" "$(send remove /etc/hosts
 check "12 the web app is gone: no list page, service worker, manifest or icon" "$(for f in '' sw.js manifest.webmanifest bridge/icon.png; do curl -s -o /dev/null -w '%{http_code} ' "$base/$f"; done)" "404 404 404 404 "
 check "   the pin styles are still served" "$(curl -s -o /dev/null -w '%{http_code}' "$base/bridge/phone.css")" "200"
 list=$(curl -s "$base/list.json")
-check "13 the app's list names each page once, with its state" "$(printf '%s' "$list" | jq -r --arg p "$page" '[.pages[] | select(.page == $p)] | length, .[0].title, .[0].state, .[0].project' | tr '\n' ' ')" "1 Phone crossed pages "
+check "13 the app's list names each page once, with its state" "$(printf '%s' "$list" | jq -r --arg p "$page" '[.pages[] | select(.page == $p)] | length, .[0].title, .[0].state, .[0].project' | tr '\n' ' ')" "1 Phone crossed Pages "
 check "   its lists point at it by path, a crossed one in All and Earlier" "$(printf '%s' "$list" | jq -r --arg p "$page" '[.scopes[] | select(.pages | index($p)) | .id] | join(" ")')" "all earlier"
 check "   the scopes come in sidebar order" "$(printf '%s' "$list" | jq -r '[.scopes[0:3][] | .id] | join(" ")')" "waiting all earlier"
 check "   a page's time is ISO 8601" "$(printf '%s' "$list" | jq -r '.pages[0].presented' | grep -cE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$')" "1"

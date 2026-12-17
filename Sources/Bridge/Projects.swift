@@ -66,7 +66,7 @@ final class ProjectsController: NSViewController, NSTableViewDataSource, NSTable
         let quiet = model.quietProjects()
         rows = [.scope(.waiting), .scope(.all)] + (quiet.isEmpty ? [] : [.scope(.earlier)]) + [.gap]
         if model.listing.projects.contains(drafts) { rows += [.scope(.project(drafts)), .gap] }
-        rows += model.listing.projects.filter { $0 != drafts && (!quiet.contains($0) || .project($0) == model.scope) }.map { .scope(.project($0)) }
+        rows += model.sortedProjects().filter { $0 != drafts && (!quiet.contains($0) || .project($0) == model.scope) }.map { .scope(.project($0)) }
         table.reloadData()
         if let i = rows.firstIndex(of: .scope(model.scope)) { table.selectRowIndexes([i], byExtendingSelection: false) }
     }
@@ -183,11 +183,21 @@ final class ProjectsController: NSViewController, NSTableViewDataSource, NSTable
 }
 
 extension Model {
+    func sortedProjects() -> [String] {
+        listing.projects.sorted { name(ofProject: $0).localizedStandardCompare(name(ofProject: $1)) == .orderedAscending }
+    }
+
     func name(ofProject path: String, among others: [String] = []) -> String {
         if path == Paths.drafts.path { return "Drafts" }
         let name = (path as NSString).lastPathComponent
-        guard (listing.projects + others).contains(where: { $0 != path && ($0 as NSString).lastPathComponent == name }) else { return name }
-        return ((path as NSString).deletingLastPathComponent as NSString).lastPathComponent + "/" + name
+        let quiet = Set(quietProjects())
+        guard (listing.projects.filter { !quiet.contains($0) } + others).contains(where: { $0 != path && ($0 as NSString).lastPathComponent == name }) else { return Self.readable(name) }
+        return Self.readable(name) + " (" + Self.readable(((path as NSString).deletingLastPathComponent as NSString).lastPathComponent) + ")"
+    }
+
+    static func readable(_ folder: String) -> String {
+        let spaced = folder.replacingOccurrences(of: "-", with: " ").replacingOccurrences(of: "_", with: " ")
+        return spaced.prefix(1).uppercased() + spaced.dropFirst()
     }
 }
 

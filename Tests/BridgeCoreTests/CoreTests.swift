@@ -442,3 +442,11 @@ private let kitOfShapes = ".options { } .draft { } .bars { } .bar { }"
     #expect(unknown("<pre><code class=\"language-js\">el.classList.add('open'); el.className = \"shut\";</code></pre>").isEmpty)
     #expect(unknown("<script>el.classList.add('open')</script>") == ["`.open`"])
 }
+
+@Test func pagesFolderIsTheFirstFolderUnderPages() {
+    let pages = Paths.pages.path
+    #expect(Paths.pagesFolder(of: pages + "/Bramlage/angebot.html") == pages + "/Bramlage")
+    #expect(Paths.pagesFolder(of: pages + "/Bramlage/shots/mail.png") == pages + "/Bramlage")
+    #expect(Paths.pagesFolder(of: pages + "/loose.html") == nil)
+    #expect(Paths.pagesFolder(of: "/Users/x/Desktop/draft.txt") == nil)
+}

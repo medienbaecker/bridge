@@ -265,8 +265,9 @@ final class Model {
 
     func present(_ locations: [String], cwd: String, session: String, ground: Ground?, links: String?, site: String?) {
         let inPages = cwd.hasPrefix(Paths.pages.path + "/") || cwd == Paths.pages.path
-        let project = Ground.projectRoot(for: inPages ? agents[session]?.cwd ?? cwd : cwd)
+        let folder = inPages ? agents[session]?.cwd ?? cwd : cwd
         for loc in locations {
+            let project = project(for: folder, page: loc)
             let siteChanged = listing.entry(loc)?.site != site
             if listing.entry(loc) != nil {
                 listing.update(loc) { e in
@@ -289,9 +290,15 @@ final class Model {
         }
         if let first = locations.first, selected == nil || !watched() {
             selected = first
-            if !shown().contains(where: { $0.location == first }) { scope = .project(project) }
+            if !shown().contains(where: { $0.location == first }) { scope = .project(project(for: folder, page: first)) }
         }
         changed()
+    }
+
+    func project(for folder: String, page location: String) -> String {
+        let root = Ground.projectRoot(for: folder)
+        guard listing.projects.contains(where: { $0.hasPrefix(root + "/") }), let pages = Paths.pagesFolder(of: location) else { return root }
+        return pages
     }
 
     func cross(_ locations: [String], _ crossed: Bool) {
