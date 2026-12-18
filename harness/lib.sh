@@ -71,7 +71,7 @@ fault() {
 # capture, a frame cut by the display's edge. None of it is the case's subject, so
 # none of it is a verdict about the drawing.
 shot() {
-  local r; r=$(bridge --shot "$CASE_DIR/shots/$1.png") || { fault "shot $1 was refused"; return 1; }
+  local r; r=$(bridge --shot "$CASE_DIR/shots/$1.png" 2>"$CASE_DIR/shot-err") || { fault "shot $1 was refused: $(cat "$CASE_DIR/shot-err")"; return 1; }
   if [ "$(printf '%s' "$r" | jq -r '.scale')" != "$(bridge --state | jq -r '.backingScale')" ]; then
     fault "shot $1 came from a display at another scale: $(printf '%s' "$r" | jq -c '{scale, display}')"; return 1
   fi

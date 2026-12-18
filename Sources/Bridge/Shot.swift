@@ -31,6 +31,7 @@ enum Shot {
         // Use the display holding most of the union: a window straddling two displays
         // otherwise came back at the other one's scale.
         let area = { (d: SCDisplay) -> CGFloat in let r = d.frame.intersection(union); return r.isNull ? 0 : r.width * r.height }
+        guard !content.displays.isEmpty else { throw Failure("macOS shares no displays with this app: allow it in System Settings, Privacy & Security, Screen & System Audio Recording") }
         guard let display = content.displays.max(by: { area($0) < area($1) }), area(display) > 0 else { throw Failure("no display under the window") }
         // A window hanging off the display's edge comes back cut; the reply says so.
         let clipped = !display.frame.contains(union)
