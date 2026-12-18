@@ -699,6 +699,8 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
             guard let argument else { return false }
             let row = sidebar.row(for: argument)
             guard row >= 0 else { return false }
+            let selector = Selector(("tableView:rowActionsForRow:edge:"))
+            guard let delegate = sidebar.outline.delegate as? NSObject, delegate.responds(to: selector) else { rowMenuTitles = []; break }
             rowMenuTitles = [NSTableView.RowActionEdge.leading, .trailing].flatMap { sidebar.tableView(sidebar.outline, rowActionsForRow: row, edge: $0).map(\.title) }
         case "listkey":
             let code: UInt16 = argument == "delete" ? 51 : 36

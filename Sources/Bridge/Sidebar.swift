@@ -204,6 +204,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         outline.scrollRowToVisible(row)
     }
 
+    @objc(tableView:rowActionsForRow:edge:)
     func tableView(_ tableView: NSTableView, rowActionsForRow row: Int, edge: NSTableView.RowActionEdge) -> [NSTableViewRowAction] {
         guard case .bridge(let entry) = (outline.item(atRow: row) as? Node)?.kind else { return [] }
         let location = entry.location

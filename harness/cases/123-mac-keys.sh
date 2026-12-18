@@ -35,6 +35,13 @@ check_json "the context menu has no shortcuts, and offers Mark as Unread" "$(bri
 bridge --do find-page "quisnostrud" >/dev/null; settle 0.5
 s=$(bridge --state)
 check_json "⌘F opens a find bar over the page and finds the word" "$s" '[.find.shown, .find.found] | map(tostring) | join(",")' "true,true"
+bridge --do find-page "lorem" >/dev/null; settle 0.5
+check_json "it counts every match" "$(bridge --state)" '.find.status' "1 of 2"
+bridge --do menu find-next >/dev/null; settle 0.3
+check_json "⌘G moves to the next" "$(bridge --state)" '.find.status' "2 of 2"
+bridge --do menu find-next >/dev/null; settle 0.3
+check_json "and wraps to the first" "$(bridge --state)" '.find.status' "1 of 2"
+check_json "every match is highlighted in the page" "$(bridge --js "$p3" "return CSS.highlights.get('bridge-find').size + ',' + CSS.highlights.get('bridge-find-current').size")" '.' "2,1"
 bridge --do find-page "zzzz" >/dev/null; settle 0.5
 check_json "a missing word is not found" "$(bridge --state)" '.find.found' "false"
 bridge --do select "$p2" >/dev/null; settle 0.3
