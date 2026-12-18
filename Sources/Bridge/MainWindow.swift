@@ -709,34 +709,9 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
             guard let argument else { return false }
             let row = sidebar.row(for: argument)
             guard row >= 0 else { return false }
-            rowMenuTitles = [true, false].flatMap { sidebar.swipeActions(forRow: row, leading: $0).map(\.title) }
-        case "swipeopen":
-            rowMenuTitles = sidebar.outline.swipeOpenTitles
-        case "gesture":
-            guard let argument, let window else { return false }
-            let parts = argument.split(separator: " ")
-            let row = sidebar.row(for: String(parts[0]))
-            let distance = Int32(parts[1]) ?? -120
-            guard row >= 0 else { return false }
-            let rect = sidebar.outline.convert(sidebar.outline.rect(ofRow: row), to: nil)
-            let point = NSPoint(x: rect.midX, y: rect.midY)
-            let screen = window.convertPoint(toScreen: point)
-            let flipped = CGPoint(x: screen.x, y: (NSScreen.screens.first?.frame.height ?? 0) - screen.y)
-            func send(_ phase: Int64, _ dx: Int32) {
-                guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 0, wheel2: dx, wheel3: 0) else { return }
-                cg.location = flipped
-                cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
-                cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
-                cg.setIntegerValueField(.scrollWheelEventPointDeltaAxis2, value: Int64(dx))
-                cg.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(window.windowNumber))
-                cg.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(window.windowNumber))
-                guard let event = NSEvent(cgEvent: cg) else { return }
-                sidebar.outline.scrollWheel(with: event)
-            }
-            send(1, 0)
-            for _ in 0..<12 { send(2, distance / 12) }
-            send(4, 0)
-            return true
+            let selector = Selector(("tableView:rowActionsForRow:edge:"))
+            guard let delegate = sidebar.outline.delegate as? NSObject, delegate.responds(to: selector) else { rowMenuTitles = []; break }
+            rowMenuTitles = [NSTableView.RowActionEdge.leading, .trailing].flatMap { sidebar.tableView(sidebar.outline, rowActionsForRow: row, edge: $0).map(\.title) }
         case "listkey":
             let code: UInt16 = argument == "delete" ? 51 : 36
             guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window!.windowNumber, context: nil, characters: code == 51 ? "\u{7f}" : "\r", charactersIgnoringModifiers: code == 51 ? "\u{7f}" : "\r", isARepeat: false, keyCode: code) else { return false }

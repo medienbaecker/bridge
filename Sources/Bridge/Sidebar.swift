@@ -59,8 +59,6 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         outline.dataSource = self
         outline.delegate = self
         outline.menuProvider = { [weak self] row in self?.contextMenu(forRow: row) }
-        outline.swipeProvider = { [weak self] row, leading in self?.swipeActions(forRow: row, leading: leading) ?? [] }
-        outline.onSwipeClosed = { [weak self] in if self?.reloadWaiting == true { self?.reload() } }
         outline.onKey = { [weak self] key in
             guard let self else { return }
             let targets = selectedLocations
@@ -111,12 +109,8 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
 
     var dragging = false
 
-    private var reloadWaiting = false
-
     func reload() {
         if dragging { return }
-        if outline.swipeActive { reloadWaiting = true; return }
-        reloadWaiting = false
         reloading = true
         defer { reloading = false }
         let keep = selectedLocations
@@ -210,22 +204,29 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         outline.scrollRowToVisible(row)
     }
 
-    func swipeActions(forRow row: Int, leading: Bool) -> [SwipeAction] {
+    @objc(tableView:rowActionsForRow:edge:)
+    func tableView(_ tableView: NSTableView, rowActionsForRow row: Int, edge: NSTableView.RowActionEdge) -> [NSTableViewRowAction] {
         guard case .bridge(let entry) = (outline.item(atRow: row) as? Node)?.kind else { return [] }
         let location = entry.location
-        if leading {
-            return [SwipeAction(title: entry.unread ? "Read" : "Unread", symbol: entry.unread ? "envelope.open.fill" : "envelope.badge.fill", color: .systemBlue) { [weak self] in
+        if edge == .leading {
+            let read = NSTableViewRowAction(style: .regular, title: entry.unread ? "Read" : "Unread") { [weak self] _, _ in
                 self?.onRowCommand(entry.unread ? "read" : "unread", [location])
-            }]
+            }
+            read.backgroundColor = .systemBlue
+            read.image = NSImage(systemSymbolName: entry.unread ? "envelope.open" : "envelope.badge", accessibilityDescription: nil)
+            return [read]
         }
-        return [
-            SwipeAction(title: entry.crossed ? "Uncross" : "Cross Off", symbol: entry.crossed ? "arrow.uturn.backward" : "checkmark", color: .systemGreen) { [weak self] in
-                self?.onRowCommand(entry.crossed ? "uncross" : "cross", [location])
-            },
-            SwipeAction(title: Paths.owned(location) ? "Trash" : "Remove", symbol: "trash.fill", color: .systemRed) { [weak self] in
-                self?.onRowCommand("remove", [location])
-            },
-        ]
+        let remove = NSTableViewRowAction(style: .destructive, title: Paths.owned(location) ? "Trash" : "Remove") { [weak self] _, _ in
+            self?.onRowCommand("remove", [location])
+        }
+        remove.image = NSImage(systemSymbolName: "trash", accessibilityDescription: nil)
+        let cross = NSTableViewRowAction(style: .regular, title: entry.crossed ? "Uncross" : "Cross Off") { [weak self] _, _ in
+            self?.outline.rowActionsVisible = false
+            self?.onRowCommand(entry.crossed ? "uncross" : "cross", [location])
+        }
+        cross.backgroundColor = .systemGray
+        cross.image = NSImage(systemSymbolName: entry.crossed ? "arrow.uturn.backward" : "checkmark", accessibilityDescription: nil)
+        return [remove, cross]
     }
 
     @objc func openClicked() {
@@ -441,114 +442,9 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     }
 }
 
-struct SwipeAction {
-    let title: String
-    let symbol: String
-    let color: NSColor
-    let perform: () -> Void
-}
-
 final class RowMenuOutlineView: NSOutlineView {
     var menuProvider: (Int) -> NSMenu? = { _ in nil }
-    var swipeProvider: (Int, Bool) -> [SwipeAction] = { _, _ in [] }
     var onKey: (String) -> Void = { _ in }
-    private enum Swipe { case none, deciding, horizontal(row: Int), vertical }
-    private var swipe = Swipe.none
-    private var travel = NSPoint.zero
-    private weak var openRow: BridgeRowView?
-    var onSwipeClosed: () -> Void = {}
-    var swipeActive: Bool { openRow != nil }
-
-    var swipeOpenTitles: [String] { openRow.map { abs($0.swipeOffset) > 0 ? $0.tray.actions.map(\.title) : [] } ?? [] }
-
-    override func scrollWheel(with event: NSEvent) {
-        if !event.momentumPhase.isEmpty {
-            if case .horizontal = swipe { return }
-            return super.scrollWheel(with: event)
-        }
-        if event.phase == .began {
-            swipe = .deciding
-            travel = .zero
-        }
-        let dx = event.isDirectionInvertedFromDevice ? event.scrollingDeltaX : -event.scrollingDeltaX
-        switch swipe {
-        case .deciding:
-            travel.x += dx
-            travel.y += event.scrollingDeltaY
-            guard abs(travel.x) + abs(travel.y) > 4 else { return }
-            let location = event.window == nil ? (window?.convertPoint(fromScreen: event.locationInWindow) ?? .zero) : event.locationInWindow
-            let row = self.row(at: convert(location, from: nil))
-            if abs(travel.x) > abs(travel.y), row >= 0, let view = rowView(atRow: row, makeIfNecessary: false) as? BridgeRowView {
-                if let openRow, openRow !== view { closeSwipe() }
-                swipe = .horizontal(row: row)
-                view.beginSwipe()
-                move(view, row: row, by: travel.x)
-            } else {
-                closeSwipe()
-                swipe = .vertical
-                super.scrollWheel(with: event)
-            }
-        case .horizontal(let row):
-            guard let view = rowView(atRow: row, makeIfNecessary: false) as? BridgeRowView else { swipe = .none; return }
-            move(view, row: row, by: dx)
-            if event.phase == .ended || event.phase == .cancelled { settle(view); swipe = .none }
-        case .vertical:
-            super.scrollWheel(with: event)
-            if event.phase == .ended || event.phase == .cancelled { swipe = .none }
-        case .none:
-            super.scrollWheel(with: event)
-        }
-    }
-
-    private func move(_ view: BridgeRowView, row: Int, by dx: CGFloat) {
-        var offset = view.swipeOffset + dx
-        let leading = offset > 0
-        if view.tray.leading != leading || view.tray.actions.isEmpty {
-            view.tray.set(swipeProvider(row, leading), leading: leading)
-        }
-        if view.tray.actions.isEmpty { offset = 0 }
-        view.swipeOffset = offset
-        openRow = view
-    }
-
-    private func settle(_ view: BridgeRowView) {
-        let open = view.tray.openWidth
-        let width = view.bounds.width
-        if abs(view.swipeOffset) > width * 0.6, let action = view.tray.actions.first {
-            view.animateSwipe(to: view.swipeOffset > 0 ? width : -width) { [weak self] in
-                action.perform()
-                self?.closeSwipe(animated: false)
-            }
-        } else if abs(view.swipeOffset) > open / 2 {
-            view.animateSwipe(to: view.swipeOffset > 0 ? open : -open)
-        } else {
-            closeSwipe()
-        }
-    }
-
-    func closeSwipe(animated: Bool = true) {
-        guard let view = openRow else { return }
-        let finish = { [weak self] in
-            view.endSwipe()
-            self?.openRow = nil
-            self?.onSwipeClosed()
-        }
-        if animated { view.animateSwipe(to: 0, then: finish) } else { view.swipeOffset = 0; finish() }
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        if let openRow {
-            let point = openRow.convert(event.locationInWindow, from: nil)
-            if let action = openRow.tray.action(at: openRow.tray.convert(point, from: openRow)) {
-                closeSwipe(animated: false)
-                action.perform()
-                return
-            }
-            closeSwipe()
-            return
-        }
-        super.mouseDown(with: event)
-    }
 
     override func keyDown(with event: NSEvent) {
         guard event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty, selectedRow >= 0 else { return super.keyDown(with: event) }
@@ -585,117 +481,7 @@ final class Dot: NSView {
     }
 }
 
-final class SwipeTray: NSView {
-    private(set) var actions: [SwipeAction] = []
-    private(set) var leading = false
-    private var buttons: [NSView] = []
-    static let buttonWidth: CGFloat = 64
-    static let gap: CGFloat = 4
-    var openWidth: CGFloat { CGFloat(actions.count) * (Self.buttonWidth + Self.gap) }
-    var reveal: CGFloat = 0 { didSet { needsLayout = true } }
-
-    override var allowsVibrancy: Bool { false }
-
-    func set(_ actions: [SwipeAction], leading: Bool) {
-        self.actions = actions
-        self.leading = leading
-        buttons.forEach { $0.removeFromSuperview() }
-        buttons = actions.map { action in
-            let button = NSView()
-            button.wantsLayer = true
-            button.layer?.backgroundColor = action.color.cgColor
-            button.layer?.cornerRadius = 10
-            button.layer?.cornerCurve = .continuous
-            let image = NSImageView(image: NSImage(systemSymbolName: action.symbol, accessibilityDescription: nil) ?? NSImage())
-            image.symbolConfiguration = .init(pointSize: 13, weight: .semibold)
-            image.contentTintColor = .white
-            let label = NSTextField(labelWithString: action.title)
-            label.font = .systemFont(ofSize: 10, weight: .medium)
-            label.textColor = .white
-            label.alignment = .center
-            label.lineBreakMode = .byTruncatingTail
-            let stack = NSStackView(views: [image, label])
-            stack.orientation = .vertical
-            stack.spacing = 2
-            stack.translatesAutoresizingMaskIntoConstraints = false
-            button.addSubview(stack)
-            NSLayoutConstraint.activate([
-                stack.centerXAnchor.constraint(equalTo: button.centerXAnchor),
-                stack.centerYAnchor.constraint(equalTo: button.centerYAnchor),
-                stack.widthAnchor.constraint(lessThanOrEqualTo: button.widthAnchor, constant: -6),
-            ])
-            addSubview(button)
-            return button
-        }
-        needsLayout = true
-    }
-
-    func action(at point: NSPoint) -> SwipeAction? {
-        zip(buttons, actions).first { $0.0.frame.contains(point) }?.1
-    }
-
-    override func layout() {
-        super.layout()
-        let shown = min(abs(reveal), bounds.width)
-        let full = abs(reveal) > openWidth * 1.4
-        let count = CGFloat(max(actions.count, 1))
-        let each = full ? shown - Self.gap : max(shown / count - Self.gap, 0)
-        for (index, button) in buttons.enumerated() {
-            let width = full && index > 0 ? 0 : each
-            let fromEdge = Self.gap / 2 + (full ? 0 : CGFloat(index) * (each + Self.gap))
-            button.frame = NSRect(x: leading ? fromEdge : bounds.width - fromEdge - width, y: 0, width: width, height: bounds.height)
-            button.alphaValue = min(width / 28, 1)
-        }
-    }
-}
-
 final class BridgeRowView: NSTableRowView {
-    let tray = SwipeTray()
-    private var cellOrigin: CGFloat = 0
-    private var swiping = false
-    var swipeOffset: CGFloat = 0 {
-        didSet {
-            tray.reveal = swipeOffset
-            cell?.setFrameOrigin(NSPoint(x: cellOrigin + swipeOffset, y: cell?.frame.minY ?? 0))
-            needsDisplay = true
-        }
-    }
-
-    func beginSwipe() {
-        guard !swiping else { return }
-        swiping = true
-        cellOrigin = cell?.frame.minX ?? 0
-        tray.frame = bounds.insetBy(dx: 10, dy: 1)
-        tray.autoresizingMask = [.width, .height]
-        if let cell { addSubview(tray, positioned: .below, relativeTo: cell) } else { addSubview(tray) }
-        wantsLayer = true
-        let mask = CAShapeLayer()
-        mask.path = CGPath(roundedRect: tray.frame, cornerWidth: 10, cornerHeight: 10, transform: nil)
-        layer?.mask = mask
-    }
-
-    func endSwipe() {
-        swiping = false
-        layer?.mask = nil
-        tray.removeFromSuperview()
-        tray.set([], leading: false)
-        needsDisplay = true
-    }
-
-    func animateSwipe(to target: CGFloat, then: @escaping () -> Void = {}) {
-        let start = swipeOffset
-        let duration = 0.2
-        let began = CACurrentMediaTime()
-        let timer = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] timer in
-            guard let self else { timer.invalidate(); return }
-            let progress = min((CACurrentMediaTime() - began) / duration, 1)
-            let eased = 1 - pow(1 - progress, 3)
-            swipeOffset = start + (target - start) * eased
-            if progress >= 1 { timer.invalidate(); then() }
-        }
-        RunLoop.main.add(timer, forMode: .common)
-    }
-
     override var isSelected: Bool { didSet { restyle() } }
     override var isEmphasized: Bool { didSet { restyle() } }
     var cell: BridgeCell? { subviews.lazy.compactMap { $0 as? BridgeCell }.first }
