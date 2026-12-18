@@ -740,9 +740,10 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
                 guard let event = NSEvent(cgEvent: cg) else { return }
                 sidebar.outline.scrollWheel(with: event)
             }
+            if parts.count > 2, parts[2] == "release" { send(4, 0); return true }
             send(1, 0)
             for _ in 0..<12 { send(2, distance / 12) }
-            send(4, 0)
+            if parts.count < 3 || parts[2] != "hold" { send(4, 0) }
             return true
         case "listkey":
             let code: UInt16 = argument == "delete" ? 51 : 36

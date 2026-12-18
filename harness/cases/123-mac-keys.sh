@@ -5,6 +5,9 @@ repo
 (cd "$CASE_DIR/pages" && bridge p1.html && bridge p2.html && bridge p3.html); wait_ready; settle 0.4
 p1="$CASE_DIR/pages/p1.html"; p2="$CASE_DIR/pages/p2.html"; p3="$CASE_DIR/pages/p3.html"
 
+bridge --do gesture "$p2 60 hold" >/dev/null; settle 0.3
+shot swipe-partway >/dev/null || true
+bridge --do gesture "$p2 0 release" >/dev/null; settle 0.6
 bridge --do gesture "$p2 140" >/dev/null; settle 0.6
 shot swipe-trailing >/dev/null || true
 check_json "a swipe left opens Cross Off and Remove on the row" "$(bridge --do swipeopen)" '.rowMenu | join(",")' "Remove,Cross Off"

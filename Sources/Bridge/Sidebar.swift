@@ -590,7 +590,6 @@ final class SwipeTray: NSView {
     private var buttons: [NSView] = []
     static let buttonWidth: CGFloat = 48
     var openWidth: CGFloat { CGFloat(actions.count) * Self.buttonWidth }
-    var reveal: CGFloat = 0 { didSet { needsLayout = true } }
 
     override var allowsVibrancy: Bool { false }
 
@@ -625,11 +624,11 @@ final class SwipeTray: NSView {
 
     override func layout() {
         super.layout()
-        let shown = min(abs(reveal), bounds.width)
-        let each = shown / CGFloat(max(actions.count, 1))
+        let extra = max(bounds.width - openWidth, 0)
         for (index, button) in buttons.enumerated() {
-            let fromEdge = CGFloat(index) * each
-            button.frame = NSRect(x: leading ? fromEdge : bounds.width - fromEdge - each, y: 0, width: each, height: bounds.height)
+            let width = Self.buttonWidth + (index == buttons.count - 1 ? extra : 0)
+            let fromEdge = CGFloat(index) * Self.buttonWidth
+            button.frame = NSRect(x: leading ? fromEdge : bounds.width - fromEdge - width, y: 0, width: width, height: bounds.height)
         }
     }
 }
@@ -641,7 +640,8 @@ final class BridgeRowView: NSTableRowView {
     private var wasSelected = false
     var swipeOffset: CGFloat = 0 {
         didSet {
-            tray.reveal = swipeOffset
+            let shown = min(abs(swipeOffset), bounds.width)
+            tray.frame = NSRect(x: swipeOffset > 0 ? 0 : bounds.width - shown, y: 0, width: shown, height: bounds.height)
             cell?.setFrameOrigin(NSPoint(x: cellOrigin + swipeOffset, y: cell?.frame.minY ?? 0))
             needsDisplay = true
         }
@@ -653,8 +653,8 @@ final class BridgeRowView: NSTableRowView {
         wasSelected = isSelected
         isSelected = false
         cellOrigin = cell?.frame.minX ?? 0
-        tray.frame = bounds
-        tray.autoresizingMask = [.width, .height]
+        tray.wantsLayer = true
+        tray.layer?.masksToBounds = true
         if let cell { addSubview(tray, positioned: .below, relativeTo: cell) } else { addSubview(tray) }
     }
 
