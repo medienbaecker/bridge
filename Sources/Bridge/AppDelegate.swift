@@ -125,6 +125,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         server?.stop()
     }
 
+    func announce(_ location: String) {
+        let page = model.page(for: location)
+        Task { @MainActor in
+            for _ in 0..<20 where !page.ready { try? await Task.sleep(for: .milliseconds(100)) }
+            Notify.arrived(model.listing.entry(location))
+        }
+    }
+
     func handle(_ request: Request, reply: @escaping @Sendable (Response) -> Void) {
         switch request {
         case .present(let locations, let cwd, let session, let ground, let links, let site):
@@ -132,7 +140,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             let alreadyOpen = locations.allSatisfy { model.listing.entry($0).map { !$0.crossed } ?? false }
             model.present(locations, cwd: cwd, session: session, ground: ground, links: links, site: site)
             if !alreadyOpen, wasActive || Env.test { window.showWindow(nil) }
-            if !Env.test, !wasActive, let loc = locations.first { Notify.arrived(model.listing.entry(loc)) }
+            if !Env.test, !wasActive, let loc = locations.first { announce(loc) }
             reply(.ok(.null))
         case .state:
             reply(.ok(state()))
