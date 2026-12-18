@@ -39,6 +39,7 @@ enum Notify {
         content.body = body
         if sound { content.sound = .default }
         content.userInfo = ["location": entry.location]
+        content.threadIdentifier = entry.project
         center.add(UNNotificationRequest(identifier: entry.id, content: content, trigger: nil)) { _ in }
     }
 
