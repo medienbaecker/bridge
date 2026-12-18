@@ -59,7 +59,7 @@ final class FindBar: NSView, NSSearchFieldDelegate {
 
     func useSelection(in web: WKWebView) {
         Task { @MainActor in
-            guard let text = try? await web.evaluateJavaScript("getSelection().toString()") as? String, !text.isEmpty else { return }
+            guard let text = try? await web.evaluateJavaScript("getSelection().toString()", in: nil, contentWorld: Page.world) as? String, !text.isEmpty else { return }
             let board = NSPasteboard(name: .find)
             board.clearContents()
             board.setString(text, forType: .string)
