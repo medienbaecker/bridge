@@ -91,5 +91,10 @@ check_json "the list column keeps its width across a relaunch" "$(bridge --state
 for p in "$p1" "$p2" "$p3"; do bridge --remove "$p" >/dev/null; done; settle 0.4
 s=$(bridge --state)
 check_json "with nothing selected the page pane says so" "$s" '.emptyPane' "true"
+bridge --shot "$CASE_DIR/shots/empty.png" >/dev/null
+check "and the last page leaves the pane" "$(python3 -I -c 'import sys
+from PIL import Image
+im = Image.open(sys.argv[1]).convert("L"); w, h = im.size
+print("yes" if min(im.crop((w * 2 // 3, 100, w, h // 3)).getdata()) > 150 else "no")' "$CASE_DIR/shots/empty.png")" "yes"
 check_json "and the Dock badge goes away" "$s" '.badge' ""
 finish

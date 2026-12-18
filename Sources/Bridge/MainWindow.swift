@@ -807,7 +807,7 @@ final class ContentController: NSViewController {
     // the titlebar material, as in Finder. The page's layout viewport is inset by the
     // same height, so nothing hides at scroll zero.
     let container = NSView()
-    weak var shown: Page?
+    var shown: Page?
     private let away = NSStackView()
     private var bringBack: (() -> Void)?
     let banner = NSVisualEffectView()
