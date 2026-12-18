@@ -5,6 +5,23 @@ repo
 (cd "$CASE_DIR/pages" && bridge p1.html && bridge p2.html && bridge p3.html); wait_ready; settle 0.4
 p1="$CASE_DIR/pages/p1.html"; p2="$CASE_DIR/pages/p2.html"; p3="$CASE_DIR/pages/p3.html"
 
+bridge --do gesture "$p2 140" >/dev/null; settle 0.6
+shot swipe-trailing >/dev/null || true
+check_json "a swipe left opens Cross Off and Remove on the row" "$(bridge --do swipeopen)" '.rowMenu | join(",")' "Cross Off,Remove"
+bridge --do gesture "$p2 -100" >/dev/null; settle 0.6
+check_json "swiping back closes it" "$(bridge --do swipeopen)" '.rowMenu | join(",")' ""
+bridge --do gesture "$p2 -100" >/dev/null; settle 0.6
+shot swipe-leading >/dev/null || true
+check_json "a swipe right on an unread row opens Read" "$(bridge --do swipeopen)" '.rowMenu | join(",")' "Read"
+bridge --do gesture "$p2 100" >/dev/null; settle 0.6
+bridge --do gesture "$p1 90" >/dev/null; settle 0.6
+shot swipe-selected >/dev/null || true
+bridge --do gesture "$p1 -90" >/dev/null; settle 0.6
+bridge --do gesture "$p2 400" >/dev/null; settle 0.8
+check_json "a long swipe left crosses the page off" "$(bridge --state)" '[.sidebar[].bridges[] | select(.location | endswith("p2.html")) | .crossed][0]' "true"
+check_json "and leaves nothing open" "$(bridge --do swipeopen)" '.rowMenu | join(",")' ""
+bridge --do undo >/dev/null; settle 0.4
+check_json "Undo brings it back" "$(bridge --state)" '[.sidebar[].bridges[] | select(.location | endswith("p2.html")) | .crossed][0]' "false"
 s=$(bridge --state)
 check_json "after the app menu come File, Edit, View, Page, Window, Help" "$s" '[.menu[].menu] | reduce .[] as $m ([]; if index($m) then . else . + [$m] end) | map(select(. != "" and . != "Find")) | join(",")' "File,Edit,View,Page,Window,Help"
 check_json "Close sits in File" "$s" '[.menu[] | select(.title == "Close") | .menu][0]' "File"
@@ -29,7 +46,7 @@ check_json "and the item now offers Mark as Read" "$s" '[.menu[] | select(.comma
 check_json "the row stays where it was" "$s" '[.bridgesColumn[] | split("/") | last] | join(",")' "p3.html,p2.html,p1.html"
 bridge --do menu toggle-unread >/dev/null; settle 0.2
 
-check_json "a row swipes to Unread one way, Remove and Cross Off the other" "$(bridge --do swipe "$p2")" '.rowMenu | join(",")' "Unread,Remove,Cross Off"
+check_json "a row swipes to Unread one way, Remove and Cross Off the other" "$(bridge --do swipe "$p2")" '.rowMenu | join(",")' "Unread,Cross Off,Remove"
 check_json "the context menu has no shortcuts, and offers Mark as Unread" "$(bridge --do rowmenu "$p3")" '.rowMenu | join(" / ")' "Open in New Window / Mark as Unread / Cross Off / Reveal in Finder / Remove from List"
 
 bridge --do find-page "quisnostrud" >/dev/null; settle 0.5

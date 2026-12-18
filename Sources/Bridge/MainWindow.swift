@@ -50,7 +50,7 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         window.tabbingMode = .disallowed
         window.titleVisibility = .hidden
         window.toolbarStyle = .unified
-        window.titlebarSeparatorStyle = .automatic
+        window.titlebarSeparatorStyle = .none
         // In test mode the frame is never autosaved: one saved off the screen's edge
         // would hand the harness frames cut at the display.
         if !Env.test { window.setFrameAutosaveName("Bridge.main") }
@@ -84,13 +84,23 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         // the rows right without narrowing them, so the selection pill ran off the
         // edge. The list insets its own content instead (SidebarController.viewDidLayout).
         list.automaticallyAdjustsSafeAreaInsets = false
-        list.titlebarSeparatorStyle = .line
         let page = NSSplitViewItem(viewController: content)
         page.minimumThickness = 480
         page.holdingPriority = NSLayoutConstraint.Priority(240)
+        page.titlebarSeparatorStyle = .none
         split.addSplitViewItem(side)
         split.addSplitViewItem(list)
         split.addSplitViewItem(page)
+        let find = NSSplitViewItemAccessoryViewController()
+        find.view = content.findBar
+        find.isHidden = true
+        find.preferredScrollEdgeEffectStyle = .soft
+        page.addTopAlignedAccessoryViewController(find)
+        content.findBar.onShown = { [weak find, weak content] shown in
+            find?.isHidden = !shown
+            content?.view.layoutSubtreeIfNeeded()
+            content?.inset()
+        }
         window.contentViewController = split
         window.setContentSize(NSSize(width: 1180, height: 720))
         window.minSize = NSSize(width: 880, height: 400)
@@ -699,9 +709,34 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
             guard let argument else { return false }
             let row = sidebar.row(for: argument)
             guard row >= 0 else { return false }
-            let selector = Selector(("tableView:rowActionsForRow:edge:"))
-            guard let delegate = sidebar.outline.delegate as? NSObject, delegate.responds(to: selector) else { rowMenuTitles = []; break }
-            rowMenuTitles = [NSTableView.RowActionEdge.leading, .trailing].flatMap { sidebar.tableView(sidebar.outline, rowActionsForRow: row, edge: $0).map(\.title) }
+            rowMenuTitles = [true, false].flatMap { sidebar.swipeActions(forRow: row, leading: $0).map(\.title) }
+        case "swipeopen":
+            rowMenuTitles = sidebar.outline.swipeOpenTitles
+        case "gesture":
+            guard let argument, let window else { return false }
+            let parts = argument.split(separator: " ")
+            let row = sidebar.row(for: String(parts[0]))
+            let distance = Int32(parts[1]) ?? -120
+            guard row >= 0 else { return false }
+            let rect = sidebar.outline.convert(sidebar.outline.rect(ofRow: row), to: nil)
+            let point = NSPoint(x: rect.midX, y: rect.midY)
+            let screen = window.convertPoint(toScreen: point)
+            let flipped = CGPoint(x: screen.x, y: (NSScreen.screens.first?.frame.height ?? 0) - screen.y)
+            func send(_ phase: Int64, _ dx: Int32) {
+                guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 0, wheel2: dx, wheel3: 0) else { return }
+                cg.location = flipped
+                cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+                cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
+                cg.setIntegerValueField(.scrollWheelEventPointDeltaAxis2, value: Int64(dx))
+                cg.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(window.windowNumber))
+                cg.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(window.windowNumber))
+                guard let event = NSEvent(cgEvent: cg) else { return }
+                sidebar.outline.scrollWheel(with: event)
+            }
+            send(1, 0)
+            for _ in 0..<12 { send(2, distance / 12) }
+            send(4, 0)
+            return true
         case "listkey":
             let code: UInt16 = argument == "delete" ? 51 : 36
             guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window!.windowNumber, context: nil, characters: code == 51 ? "\u{7f}" : "\r", charactersIgnoringModifiers: code == 51 ? "\u{7f}" : "\r", isARepeat: false, keyCode: code) else { return false }
@@ -824,19 +859,13 @@ final class ContentController: NSViewController {
         emptyLabel.textColor = .tertiaryLabelColor
         emptyLabel.isHidden = true
         emptyLabel.translatesAutoresizingMaskIntoConstraints = false
-        findBar.onChange = { [weak self] in self?.view.layoutSubtreeIfNeeded(); self?.inset() }
-        findBar.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(banner)
-        root.addSubview(findBar)
         root.addSubview(away)
         root.addSubview(emptyLabel)
         NSLayoutConstraint.activate([
-            findBar.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor),
-            findBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            findBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             emptyLabel.centerXAnchor.constraint(equalTo: root.centerXAnchor),
             emptyLabel.centerYAnchor.constraint(equalTo: root.centerYAnchor),
-            banner.topAnchor.constraint(equalTo: findBar.bottomAnchor),
+            banner.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor),
             banner.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             banner.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             bannerLabel.topAnchor.constraint(equalTo: banner.topAnchor, constant: 7),
@@ -868,7 +897,7 @@ final class ContentController: NSViewController {
 
     func inset() {
         guard let web = shown?.webView else { return }
-        let insets = NSEdgeInsets(top: view.safeAreaInsets.top + (findBar.isHidden ? 0 : findBar.frame.height) + (banner.isHidden ? 0 : banner.frame.height), left: 0, bottom: 0, right: 0)
+        let insets = NSEdgeInsets(top: view.safeAreaInsets.top + (banner.isHidden ? 0 : banner.frame.height), left: 0, bottom: 0, right: 0)
         if web.obscuredContentInsets.top != insets.top { web.obscuredContentInsets = insets }
     }
 

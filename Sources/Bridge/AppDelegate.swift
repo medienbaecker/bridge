@@ -293,7 +293,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         out["pageX"] = .number(Double(pageBox.minX))
         out["pageY"] = .number(Double((window.window?.frame.height ?? 0) - pageBox.maxY + window.content.view.safeAreaInsets.top))
         out["crossedShown"] = .bool(model.showCrossed)
-        out["find"] = .object(["shown": .bool(!window.content.findBar.isHidden), "text": .string(window.content.findBar.field.stringValue), "found": window.content.findBar.found.map { .bool($0) } ?? .null, "status": .string(window.content.findBar.status.stringValue)])
+        out["find"] = .object(["shown": .bool(window.content.findBar.shown), "text": .string(window.content.findBar.field.stringValue), "found": window.content.findBar.found.map { .bool($0) } ?? .null, "status": .string(window.content.findBar.status.stringValue)])
         out["badge"] = .string(NSApp.dockTile.badgeLabel ?? "")
         out["emptyPane"] = .bool(window.content.emptyShown)
         out["listEmpty"] = .string(window.sidebar.emptyText)

@@ -27,6 +27,17 @@ final class PageWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         toolbar.displayMode = .iconOnly
         toolbar.allowsUserCustomization = false
         window.toolbar = toolbar
+        let find = NSTitlebarAccessoryViewController()
+        find.view = content.findBar
+        find.layoutAttribute = .bottom
+        find.isHidden = true
+        find.preferredScrollEdgeEffectStyle = .soft
+        window.addTitlebarAccessoryViewController(find)
+        content.findBar.onShown = { [weak find, weak content] shown in
+            find?.isHidden = !shown
+            content?.view.layoutSubtreeIfNeeded()
+            content?.inset()
+        }
     }
 
     required init?(coder: NSCoder) { fatalError() }

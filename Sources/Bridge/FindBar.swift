@@ -1,57 +1,48 @@
 import AppKit
 import WebKit
 
-final class FindBar: NSVisualEffectView, NSSearchFieldDelegate {
+final class FindBar: NSView, NSSearchFieldDelegate {
     let field = NSSearchField()
     private let steps = NSSegmentedControl(images: [NSImage(systemSymbolName: "chevron.left", accessibilityDescription: "Previous")!, NSImage(systemSymbolName: "chevron.right", accessibilityDescription: "Next")!], trackingMode: .momentary, target: nil, action: nil)
     private let done = NSButton(title: "Done", target: nil, action: nil)
     let status = NSTextField(labelWithString: "")
-    private lazy var collapsed = heightAnchor.constraint(equalToConstant: 0)
     private weak var web: WKWebView?
-    var onChange: () -> Void = {}
+    var onShown: (Bool) -> Void = { _ in }
+    private(set) var shown = false
     var found: Bool?
 
-    var canStep: Bool { !isHidden && !field.stringValue.isEmpty }
+    var canStep: Bool { shown && !field.stringValue.isEmpty }
 
     init() {
-        super.init(frame: .zero)
-        material = .headerView
-        blendingMode = .withinWindow
-        isHidden = true
-        clipsToBounds = true
+        super.init(frame: NSRect(x: 0, y: 0, width: 600, height: 44))
         field.placeholderString = "Find in Page"
         field.delegate = self
         field.sendsSearchStringImmediately = true
         field.target = self
         field.action = #selector(typed)
+        field.controlSize = .large
         steps.target = self
         steps.action = #selector(stepped)
         steps.segmentStyle = .separated
+        steps.controlSize = .large
         done.target = self
         done.action = #selector(closeClicked)
-        done.bezelStyle = .push
-        done.controlSize = .small
+        done.controlSize = .large
         status.textColor = .secondaryLabelColor
-        status.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        let line = NSBox()
-        line.boxType = .separator
-        for view in [field, steps, done, status, line] as [NSView] { view.translatesAutoresizingMaskIntoConstraints = false; addSubview(view) }
+        for view in [field, steps, done, status] as [NSView] { view.translatesAutoresizingMaskIntoConstraints = false; addSubview(view) }
         NSLayoutConstraint.activate([
-            field.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
-            field.topAnchor.constraint(equalTo: topAnchor, constant: 7),
-            field.widthAnchor.constraint(equalToConstant: 240),
+            heightAnchor.constraint(equalToConstant: 44),
+            field.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 20),
+            field.centerYAnchor.constraint(equalTo: centerYAnchor),
+            field.widthAnchor.constraint(equalToConstant: 260),
             steps.leadingAnchor.constraint(equalTo: field.trailingAnchor, constant: 8),
-            steps.centerYAnchor.constraint(equalTo: field.centerYAnchor),
-            status.leadingAnchor.constraint(equalTo: steps.trailingAnchor, constant: 10),
-            status.centerYAnchor.constraint(equalTo: field.centerYAnchor),
-            done.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
-            done.centerYAnchor.constraint(equalTo: field.centerYAnchor),
-            line.leadingAnchor.constraint(equalTo: leadingAnchor),
-            line.trailingAnchor.constraint(equalTo: trailingAnchor),
-            line.bottomAnchor.constraint(equalTo: bottomAnchor),
-            heightAnchor.constraint(equalToConstant: 38).withPriority(.defaultHigh),
+            steps.centerYAnchor.constraint(equalTo: centerYAnchor),
+            status.leadingAnchor.constraint(equalTo: steps.trailingAnchor, constant: 12),
+            status.centerYAnchor.constraint(equalTo: centerYAnchor),
+            status.trailingAnchor.constraint(lessThanOrEqualTo: done.leadingAnchor, constant: -12),
+            done.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -20),
+            done.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
-        collapsed.isActive = true
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -59,23 +50,21 @@ final class FindBar: NSVisualEffectView, NSSearchFieldDelegate {
     func open(in web: WKWebView, text: String? = nil) {
         self.web = web
         if let text { field.stringValue = text }
-        isHidden = false
-        collapsed.isActive = false
-        onChange()
+        shown = true
+        onShown(true)
         window?.makeFirstResponder(field)
         field.currentEditor()?.selectAll(nil)
         if !field.stringValue.isEmpty { find(backwards: false, fresh: true) }
     }
 
     func close() {
-        guard !isHidden else { return }
-        isHidden = true
-        collapsed.isActive = true
+        guard shown else { return }
+        shown = false
+        onShown(false)
         found = nil
         status.stringValue = ""
         clear()
         if let web { window?.makeFirstResponder(web) }
-        onChange()
     }
 
     func step(backwards: Bool) { find(backwards: backwards) }
