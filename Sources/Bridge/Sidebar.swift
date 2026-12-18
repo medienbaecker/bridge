@@ -588,7 +588,7 @@ final class SwipeTray: NSView {
     private(set) var actions: [SwipeAction] = []
     private(set) var leading = false
     private var buttons: [NSView] = []
-    static let buttonWidth: CGFloat = 64
+    static let buttonWidth: CGFloat = 48
     var openWidth: CGFloat { CGFloat(actions.count) * Self.buttonWidth }
     var reveal: CGFloat = 0 { didSet { needsLayout = true } }
 
