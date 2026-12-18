@@ -601,6 +601,7 @@ final class SwipeTray: NSView {
             let button = NSView()
             button.wantsLayer = true
             button.layer?.backgroundColor = action.color.cgColor
+            button.layer?.masksToBounds = true
             button.toolTip = action.title
             button.setAccessibilityLabel(action.title)
             let image = NSImageView(image: NSImage(systemSymbolName: action.symbol, accessibilityDescription: action.title) ?? NSImage())
@@ -624,11 +625,10 @@ final class SwipeTray: NSView {
 
     override func layout() {
         super.layout()
-        let extra = max(bounds.width - openWidth, 0)
+        let each = bounds.width / CGFloat(max(buttons.count, 1))
         for (index, button) in buttons.enumerated() {
-            let width = Self.buttonWidth + (index == buttons.count - 1 ? extra : 0)
-            let fromEdge = CGFloat(index) * Self.buttonWidth
-            button.frame = NSRect(x: leading ? fromEdge : bounds.width - fromEdge - width, y: 0, width: width, height: bounds.height)
+            let fromEdge = CGFloat(index) * each
+            button.frame = NSRect(x: leading ? fromEdge : bounds.width - fromEdge - each, y: 0, width: each, height: bounds.height)
         }
     }
 }
