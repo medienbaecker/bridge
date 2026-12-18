@@ -427,6 +427,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         add(find, "Find…", "find-page", "f")
         add(find, "Find Next", "find-next", "g")
         add(find, "Find Previous", "find-previous", "G", [.command, .shift])
+        add(find, "Use Selection for Find", "find-selection", "e")
         find.addItem(.separator())
         add(find, "Search Pages", "find", "f", [.command, .option])
         edit.addItem(withTitle: "Find", action: nil, keyEquivalent: "").submenu = find

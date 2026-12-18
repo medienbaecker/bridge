@@ -96,7 +96,7 @@ final class PageWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         case "toggle-unread":
             item.title = entry?.unread == true ? "Mark as Read" : "Mark as Unread"
             return entry != nil
-        case "find-page": return true
+        case "find-page", "find-selection": return true
         case "find-next", "find-previous": return content.findBar.canStep
         case "next-page", "previous-page": return false
         case "remove":
@@ -116,6 +116,7 @@ final class PageWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         case "toggle-cross": app?.window.cross([page.location], page.model.listing.entry(page.location)?.crossed != true)
         case "toggle-unread": page.model.setUnread([page.location], page.model.listing.entry(page.location)?.unread != true)
         case "find-page": content.findBar.open(in: page.webView)
+        case "find-selection": content.findBar.useSelection(in: page.webView)
         case "find-next": content.findBar.step(backwards: false)
         case "find-previous": content.findBar.step(backwards: true)
         case "remove": app?.window.remove([page.location])

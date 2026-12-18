@@ -555,7 +555,7 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
             item.title = entry?.unread == true ? "Mark as Read" : "Mark as Unread"
             return entry != nil
         case "next-page", "previous-page": return !sidebar.roots.isEmpty
-        case "find-page": return shownPage != nil
+        case "find-page", "find-selection": return shownPage != nil
         case "find-next", "find-previous": return shownPage != nil && content.findBar.canStep
         case "scope-waiting", "scope-all", "scope-earlier":
             item.state = model.query.isEmpty && model.scope.key == command.dropFirst(6) ? .on : .off
@@ -668,6 +668,9 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         case "find-page":
             guard let web = shownPage?.webView else { return false }
             content.findBar.open(in: web, text: argument); return true
+        case "find-selection":
+            guard let web = shownPage?.webView else { return false }
+            content.findBar.useSelection(in: web); return true
         case "find-next": content.findBar.step(backwards: false); return true
         case "find-previous": content.findBar.step(backwards: true); return true
         case "search": searchField.stringValue = argument ?? ""; search(argument ?? ""); return true
