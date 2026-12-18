@@ -73,7 +73,9 @@ final class Model {
     }
 
     func quietProjects() -> [String] {
-        listing.projects.filter { p in p != Paths.drafts.path && !listing.bridges.contains { $0.project == p && !$0.crossed } }
+        let open = Set(listing.bridges.filter { !$0.crossed }.map(\.project))
+        let drafts = Paths.drafts.path
+        return listing.projects.filter { $0 != drafts && !open.contains($0) }
     }
 
     var query = ""

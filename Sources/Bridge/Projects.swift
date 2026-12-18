@@ -184,7 +184,9 @@ final class ProjectsController: NSViewController, NSTableViewDataSource, NSTable
 
 extension Model {
     func sortedProjects() -> [String] {
-        listing.projects.sorted { name(ofProject: $0).localizedStandardCompare(name(ofProject: $1)) == .orderedAscending }
+        let projects = listing.projects
+        let names = Dictionary(uniqueKeysWithValues: projects.map { ($0, name(ofProject: $0)) })
+        return projects.sorted { names[$0]!.localizedStandardCompare(names[$1]!) == .orderedAscending }
     }
 
     func name(ofProject path: String, among others: [String] = []) -> String {
