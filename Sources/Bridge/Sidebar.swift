@@ -672,6 +672,7 @@ final class BridgeRowView: NSTableRowView {
     }
 
     func animateSwipe(to target: CGFloat, then: @escaping () -> Void = {}) {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { swipeOffset = target; return then() }
         let start = swipeOffset
         let duration = 0.2
         let began = CACurrentMediaTime()
