@@ -196,6 +196,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
 
     func load() {
         viewingVersion = nil
+        crashedOut = false
         ready = false
         frames = []
         frameLinks = [:]
@@ -298,6 +299,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
         lastContent = data
         model.webServer?.rewritten(self, from: previous)
         guard viewingVersion == nil else { return }
+        if crashedOut { load(); model.onChange(); return }
         var html = kind == .html ? String(decoding: data, as: UTF8.self) : wrapped(data)
         var before = kind == .html ? String(decoding: previous ?? Data(), as: UTF8.self) : wrapped(previous)
         if site != nil, let files { html = files.rewrite(html); before = files.rewrite(before) }
@@ -967,6 +969,53 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         if let url = action.request.url, url.scheme != "about" { Self.openExternally(url) }
         return nil
+    }
+
+    var lastCrash: Date?
+    var crashedOut = false
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        defer { lastCrash = Date() }
+        guard let lastCrash, Date().timeIntervalSince(lastCrash) < 10 else { return load() }
+        crashedOut = true
+        webView.loadHTMLString("<!doctype html><html><head><title>\(title)</title><style>:root { color-scheme: light dark; font: 13px -apple-system; } p { color: GrayText; margin: 2em; }</style></head><body><p>This page crashed twice in a row, so it is not loaded again. It loads when its file changes.</p></body></html>", baseURL: nil)
+    }
+
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo) async -> [URL]? {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.canChooseDirectories = parameters.allowsDirectories
+        guard let window = webView.window else { return panel.runModal() == .OK ? panel.urls : nil }
+        return await panel.beginSheetModal(for: window) == .OK ? panel.urls : nil
+    }
+
+    func dialog(_ message: String, in webView: WKWebView, buttons: [String], field: String? = nil) async -> (NSApplication.ModalResponse, String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = message
+        for button in buttons { alert.addButton(withTitle: button) }
+        let input = field.map { value in
+            let input = NSTextField(string: value)
+            input.frame.size.width = 260
+            return input
+        }
+        alert.accessoryView = input
+        alert.window.initialFirstResponder = input
+        let response = if let window = webView.window { await alert.beginSheetModal(for: window) } else { alert.runModal() }
+        return (response, input?.stringValue ?? "")
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async {
+        _ = await dialog(message, in: webView, buttons: ["OK"])
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async -> Bool {
+        await dialog(message, in: webView, buttons: ["OK", "Cancel"]).0 == .alertFirstButtonReturn
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo) async -> String? {
+        let (response, text) = await dialog(prompt, in: webView, buttons: ["OK", "Cancel"], field: defaultText ?? "")
+        return response == .alertFirstButtonReturn ? text : nil
     }
 }
 
