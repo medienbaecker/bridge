@@ -5,6 +5,23 @@ repo
 (cd "$CASE_DIR/pages" && bridge p1.html && bridge p2.html && bridge p3.html); wait_ready; settle 0.4
 p1="$CASE_DIR/pages/p1.html"; p2="$CASE_DIR/pages/p2.html"; p3="$CASE_DIR/pages/p3.html"
 
+bridge --do gesture "$p2 140" >/dev/null; settle 0.6
+shot swipe-trailing >/dev/null || true
+check_json "a swipe left opens Cross Off and Remove on the row" "$(bridge --do swipeopen)" '.rowMenu | join(",")' "Remove,Cross Off"
+bridge --do gesture "$p2 -100" >/dev/null; settle 0.6
+check_json "swiping back closes it" "$(bridge --do swipeopen)" '.rowMenu | join(",")' ""
+bridge --do gesture "$p2 -100" >/dev/null; settle 0.6
+shot swipe-leading >/dev/null || true
+check_json "a swipe right on an unread row opens Read" "$(bridge --do swipeopen)" '.rowMenu | join(",")' "Read"
+bridge --do gesture "$p2 100" >/dev/null; settle 0.6
+bridge --do gesture "$p1 90" >/dev/null; settle 0.6
+shot swipe-selected >/dev/null || true
+bridge --do gesture "$p1 -90" >/dev/null; settle 0.6
+bridge --do gesture "$p3 -100" >/dev/null; settle 0.6
+bridge --do swipeclick 0 >/dev/null; settle 0.5
+check_json "clicking Read in the open swipe marks the row read" "$(bridge --state)" '[.sidebar[].bridges[] | select(.location | endswith("p3.html")) | .unread][0]' "false"
+check_json "and closes the swipe" "$(bridge --do swipeopen)" '.rowMenu | join(",")' ""
+bridge --do select "$p3" >/dev/null; bridge --do menu toggle-unread >/dev/null; settle 0.3
 s=$(bridge --state)
 check_json "after the app menu come File, Edit, View, Page, Window, Help" "$s" '[.menu[].menu] | reduce .[] as $m ([]; if index($m) then . else . + [$m] end) | map(select(. != "" and . != "Find")) | join(",")' "File,Edit,View,Page,Window,Help"
 check_json "Close sits in File" "$s" '[.menu[] | select(.title == "Close") | .menu][0]' "File"
