@@ -169,7 +169,6 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
 
     var split: NSSplitViewController!
     let projects: ProjectsController
-    static let bridgesSeparator = NSToolbarItem.Identifier("bridgesTrackingSeparator")
     static let docTitle = NSToolbarItem.Identifier("documentTitle")
     let searchField = NSSearchField()
     lazy var searchWidth = searchField.widthAnchor.constraint(equalToConstant: 160)
@@ -383,7 +382,7 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         // AppKit puts the window title after the sidebar separator, over the list, and
         // handing that identifier to the second divider hangs the toolbar. So the
         // window's title is hidden and the toolbar carries its own two titles.
-        [.toggleSidebar, .sidebarTrackingSeparator, Self.search, Self.newBridge, Self.bridgesSeparator, Self.docTitle, .flexibleSpace, Self.point, .space, Self.send]
+        [.toggleSidebar, .sidebarTrackingSeparator, Self.search, Self.newBridge, Self.docTitle, .flexibleSpace, Self.point, .space, Self.send]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -404,7 +403,6 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
             item.isBordered = true
             return item
         }
-        if id == Self.bridgesSeparator { return NSTrackingSeparatorToolbarItem(identifier: id, splitView: split.splitView, dividerIndex: 1) }
         if id == Self.docTitle {
             let item = NSToolbarItem(itemIdentifier: id)
             docTitleView.edge = { [weak self] in (self?.content.view.convert(NSPoint.zero, to: nil).x ?? 0) + 21 }
