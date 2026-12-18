@@ -19,7 +19,24 @@ enum Scope: Equatable {
 }
 
 final class Model {
-    var listing = Listing.load()
+    var listing = Listing.load() { didSet { newestFirstMemo = nil; projectNamesMemo = nil } }
+    private var newestFirstMemo: [BridgeEntry]?
+    private var projectNamesMemo: [String: String]?
+
+    func newestFirst() -> [BridgeEntry] {
+        if let newestFirstMemo { return newestFirstMemo }
+        let sorted = listing.bridges.sorted { $0.presentedAt > $1.presentedAt }
+        newestFirstMemo = sorted
+        return sorted
+    }
+
+    func projectNames() -> [String: String] {
+        if let projectNamesMemo { return projectNamesMemo }
+        let shown = shownProjects()
+        let names = Dictionary(listing.projects.map { ($0, name(ofProject: $0, clashingWith: shown)) }, uniquingKeysWith: { first, _ in first })
+        projectNamesMemo = names
+        return names
+    }
     // Kept in the state dir rather than UserDefaults, which every state dir of a
     // bundle shares: a scope left by one harness case leaked into the next.
     static let uiFile = Paths.stateDir.appendingPathComponent("ui.json")
@@ -61,7 +78,7 @@ final class Model {
     }
 
     func bridges(in scope: Scope) -> [BridgeEntry] {
-        let all = listing.bridges.sorted { $0.presentedAt > $1.presentedAt }
+        let all = newestFirst()
         switch scope {
         case .waiting: return all.filter(waits)
         case .all: return all.filter { !$0.crossed } + (showCrossed ? all.filter { $0.crossed } : [])
@@ -86,7 +103,7 @@ final class Model {
         let live = bridges(in: .waiting).map(\.location)
         var kept = held ?? live
         for loc in live where !kept.contains(loc) { kept.append(loc) }
-        let entries = listing.bridges.sorted { $0.presentedAt > $1.presentedAt }.filter { kept.contains($0.location) }
+        let entries = newestFirst().filter { kept.contains($0.location) }
         held = entries.map(\.location)
         return entries
     }
@@ -131,8 +148,9 @@ final class Model {
 
     func matches(_ query: String) -> [BridgeEntry] {
         let words = query.split(whereSeparator: \.isWhitespace)
-        let found = listing.bridges.sorted { $0.presentedAt > $1.presentedAt }.filter { entry in
-            let haystack = entry.title + " " + name(ofProject: entry.project)
+        let names = projectNames()
+        let found = newestFirst().filter { entry in
+            let haystack = entry.title + " " + (names[entry.project] ?? name(ofProject: entry.project))
             return words.allSatisfy { haystack.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
         }
         return found.filter { !$0.crossed } + found.filter(\.crossed)

@@ -184,16 +184,24 @@ final class ProjectsController: NSViewController, NSTableViewDataSource, NSTable
 
 extension Model {
     func sortedProjects() -> [String] {
-        let projects = listing.projects
-        let names = Dictionary(uniqueKeysWithValues: projects.map { ($0, name(ofProject: $0)) })
-        return projects.sorted { names[$0]!.localizedStandardCompare(names[$1]!) == .orderedAscending }
+        let names = projectNames()
+        return listing.projects.sorted { names[$0]!.localizedStandardCompare(names[$1]!) == .orderedAscending }
+    }
+
+    func shownProjects() -> [String] {
+        let quiet = Set(quietProjects())
+        return listing.projects.filter { !quiet.contains($0) }
     }
 
     func name(ofProject path: String, among others: [String] = []) -> String {
+        if others.isEmpty, let known = projectNames()[path] { return known }
+        return name(ofProject: path, clashingWith: shownProjects() + others)
+    }
+
+    func name(ofProject path: String, clashingWith projects: [String]) -> String {
         if path == Paths.drafts.path { return "Drafts" }
         let name = (path as NSString).lastPathComponent
-        let quiet = Set(quietProjects())
-        guard (listing.projects.filter { !quiet.contains($0) } + others).contains(where: { $0 != path && ($0 as NSString).lastPathComponent == name }) else { return Self.readable(name) }
+        guard projects.contains(where: { $0 != path && ($0 as NSString).lastPathComponent == name }) else { return Self.readable(name) }
         return Self.readable(name) + " (" + Self.readable(((path as NSString).deletingLastPathComponent as NSString).lastPathComponent) + ")"
     }
 

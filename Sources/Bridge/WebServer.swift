@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import zlib
 import UniformTypeIdentifiers
 import BridgeCore
 
@@ -175,7 +176,12 @@ final class WebServer {
         }
         switch (request.method, request.path) {
         case ("GET", "/list.json"):
-            respond(connection, 200, "application/json", Data(JSON.string(listData(), pretty: false).utf8))
+            let list = Data(JSON.string(listData(), pretty: false).utf8)
+            if request.headers["accept-encoding"]?.contains("gzip") == true {
+                respond(connection, 200, "application/json", Self.gzip(list), headers: ["Content-Encoding": "gzip"])
+            } else {
+                respond(connection, 200, "application/json", list)
+            }
         case ("GET", "/bridge/runtime.js"):
             respond(connection, 200, "text/javascript; charset=utf-8", Self.script, headers: Self.caching(request))
         case ("GET", let path) where Self.shell[path] != nil:
@@ -209,6 +215,25 @@ final class WebServer {
         var head = "HTTP/1.1 \(status) \(reasons[status] ?? "Error")\r\nContent-Type: \(type)\r\nContent-Length: \(body.count)\r\nConnection: close\r\n"
         for (name, value) in headers.merging(["Cache-Control": "no-store"], uniquingKeysWith: { mine, _ in mine }) { head += "\(name): \(value)\r\n" }
         connection.send(content: Data((head + "\r\n").utf8) + body, completion: .contentProcessed { _ in connection.cancel() })
+    }
+
+    static func gzip(_ data: Data) -> Data {
+        var stream = z_stream()
+        deflateInit2_(&stream, Z_DEFAULT_COMPRESSION, Z_DEFLATED, 31, 8, Z_DEFAULT_STRATEGY, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size))
+        defer { deflateEnd(&stream) }
+        var input = data
+        var output = Data(count: Int(deflateBound(&stream, UInt(data.count))))
+        let capacity = output.count
+        input.withUnsafeMutableBytes { (inputBytes: UnsafeMutableRawBufferPointer) in
+            output.withUnsafeMutableBytes { (outputBytes: UnsafeMutableRawBufferPointer) in
+                stream.next_in = inputBytes.bindMemory(to: Bytef.self).baseAddress
+                stream.avail_in = uInt(data.count)
+                stream.next_out = outputBytes.bindMemory(to: Bytef.self).baseAddress
+                stream.avail_out = uInt(capacity)
+                deflate(&stream, Z_FINISH)
+            }
+        }
+        return output.prefix(Int(stream.total_out))
     }
 
     // MARK: Routes
@@ -398,7 +423,7 @@ final class WebServer {
         let projects = (model.listing.projects.contains(drafts) ? [drafts] : []) + model.sortedProjects().filter { $0 != drafts && !quiet.contains($0) }
         let scopes: [(id: String, scope: Scope, icon: String)] = [("waiting", .waiting, "waiting"), ("all", .all, "all"), ("earlier", .earlier, "earlier")]
             + projects.map { ("project:" + $0, .project($0), $0 == drafts ? "doc" : "folder") }
-        let names = Dictionary(model.listing.projects.map { ($0, model.name(ofProject: $0)) }, uniquingKeysWith: { first, _ in first })
+        let names = model.projectNames()
         let dates = ISO8601DateFormatter()
         let pages = model.listing.bridges.filter { !model.isDraft($0) }.map { entry -> JSONValue in
             let state = entry.crossed ? "crossed" : model.status(of: entry) == "sent" ? "sent" : entry.unread ? "unread" : "read"
