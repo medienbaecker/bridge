@@ -304,6 +304,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         out["searchFrame"] = .object(["x": .number(Double(frame.minX)), "width": .number(Double(frame.width)), "shown": .bool(field.window != nil && !field.isHiddenOrHasHiddenAncestor)])
         out["projectsDimmed"] = .bool(window.projects.table.alphaValue < 1)
         out["documentTitle"] = .string(window.docTitleView.stringValue)
+        out["searchWidth"] = .number(Double(window.searchField.frame.width))
         out["documentTitleX"] = .number(Double(window.docTitleView.convert(window.docTitleView.bounds, to: nil).minX + window.docTitleView.indent))
         out["bridgesColumn"] = .array(model.shown().map { .string($0.location) })
         out["pageWindows"] = .array(window.windows.sorted { $0.key < $1.key }.map { location, w in

@@ -7,6 +7,16 @@ final class SplitController: NSSplitViewController {
     var onResize: () -> Void = {}
     private var snapped = false
 
+    static let listLeast: CGFloat = 220
+    static let listLeastWithoutSidebar: CGFloat = 360
+
+    override func toggleSidebar(_ sender: Any?) {
+        if splitViewItems.count == 3 {
+            splitViewItems[1].minimumThickness = splitViewItems[0].isCollapsed ? Self.listLeast : Self.listLeastWithoutSidebar
+        }
+        super.toggleSidebar(sender)
+    }
+
     override func splitViewDidResizeSubviews(_ notification: Notification) {
         super.splitViewDidResizeSubviews(notification)
         onResize()
@@ -76,7 +86,7 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         side.canCollapse = true
         side.holdingPriority = NSLayoutConstraint.Priority(260)
         let list = NSSplitViewItem(contentListWithViewController: sidebar)
-        list.minimumThickness = 220
+        list.minimumThickness = SplitController.listLeast
         list.maximumThickness = 400
         list.canCollapse = false
         list.holdingPriority = NSLayoutConstraint.Priority(255)
@@ -108,7 +118,10 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         let sideWidth = columns.count == 3 ? columns[0] : 200
         split.splitView.setPosition(sideWidth, ofDividerAt: 0)
         split.splitView.setPosition(sideWidth + (columns.count == 3 ? columns[1] : 260), ofDividerAt: 1)
-        if columns.count == 3, columns[2] == 1 { side.isCollapsed = true }
+        if columns.count == 3, columns[2] == 1 {
+            list.minimumThickness = SplitController.listLeastWithoutSidebar
+            side.isCollapsed = true
+        }
         split.onResize = { [weak self] in
             guard let self, self.window?.isVisible == true, split.splitView.arrangedSubviews.count == 3 else { return }
             let views = split.splitView.arrangedSubviews
@@ -169,6 +182,7 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
 
     var split: NSSplitViewController!
     let projects: ProjectsController
+    static let bridgesSeparator = NSToolbarItem.Identifier("bridgesTrackingSeparator")
     static let docTitle = NSToolbarItem.Identifier("documentTitle")
     let searchField = NSSearchField()
     lazy var searchWidth = searchField.widthAnchor.constraint(equalToConstant: 160)
@@ -382,7 +396,7 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         // AppKit puts the window title after the sidebar separator, over the list, and
         // handing that identifier to the second divider hangs the toolbar. So the
         // window's title is hidden and the toolbar carries its own two titles.
-        [.toggleSidebar, .sidebarTrackingSeparator, Self.search, Self.newBridge, Self.docTitle, .flexibleSpace, Self.point, .space, Self.send]
+        [.toggleSidebar, .sidebarTrackingSeparator, Self.search, Self.newBridge, Self.bridgesSeparator, Self.docTitle, .flexibleSpace, Self.point, .space, Self.send]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -403,6 +417,7 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
             item.isBordered = true
             return item
         }
+        if id == Self.bridgesSeparator { return NSTrackingSeparatorToolbarItem(identifier: id, splitView: split.splitView, dividerIndex: 1) }
         if id == Self.docTitle {
             let item = NSToolbarItem(itemIdentifier: id)
             docTitleView.edge = { [weak self] in (self?.content.view.convert(NSPoint.zero, to: nil).x ?? 0) + 21 }
