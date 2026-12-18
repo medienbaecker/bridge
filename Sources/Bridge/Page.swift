@@ -298,14 +298,17 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
         let previous = lastContent
         lastContent = data
         model.webServer?.rewritten(self, from: previous)
-        guard viewingVersion == nil else { return }
         if crashedOut { load(); model.onChange(); return }
+        guard viewingVersion == nil else { return }
         var html = kind == .html ? String(decoding: data, as: UTF8.self) : wrapped(data)
         var before = kind == .html ? String(decoding: previous ?? Data(), as: UTF8.self) : wrapped(previous)
         if site != nil, let files { html = files.rewrite(html); before = files.rewrite(before) }
         Task { @MainActor in
             let result = try? await run("return __bridge.patch(html, previous)", ["html": html, "previous": before], in: Page.world)
-            guard let result else { note = nil; load(); model.onChange(); return }
+            guard let result else {
+                if !crashedOut { note = nil; load(); model.onChange() }
+                return
+            }
             if result["reload"]?.boolValue == true {
                 note = result["reason"]?.stringValue == "script-built"
                     ? "This page builds itself with a script, so it was reloaded rather than patched."
@@ -347,7 +350,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
             }
             fallthrough
         case "shape":
-            if !preview, viewingVersion == nil, !buildFailed, !missing, let shape = body["shape"] as? String {
+            if !preview, viewingVersion == nil, !buildFailed, !missing, !crashedOut, let shape = body["shape"] as? String {
                 applyShape(shape, questions: body["questions"] as? [String] ?? [], api: body["api"] as? [String] ?? [])
             }
             replyHandler(readyPayload(viewing: shownVersion), nil)
@@ -985,7 +988,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = parameters.allowsMultipleSelection
         panel.canChooseDirectories = parameters.allowsDirectories
-        guard let window = webView.window else { return panel.runModal() == .OK ? panel.urls : nil }
+        guard let window = webView.window else { return nil }
         return await panel.beginSheetModal(for: window) == .OK ? panel.urls : nil
     }
 
@@ -1001,7 +1004,8 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
         }
         alert.accessoryView = input
         alert.window.initialFirstResponder = input
-        let response = if let window = webView.window { await alert.beginSheetModal(for: window) } else { alert.runModal() }
+        guard let window = webView.window else { return (.cancel, "") }
+        let response = await alert.beginSheetModal(for: window)
         return (response, input?.stringValue ?? "")
     }
 
