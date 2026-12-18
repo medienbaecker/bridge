@@ -293,6 +293,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         out["pageX"] = .number(Double(pageBox.minX))
         out["pageY"] = .number(Double((window.window?.frame.height ?? 0) - pageBox.maxY + window.content.view.safeAreaInsets.top))
         out["crossedShown"] = .bool(model.showCrossed)
+        out["find"] = .object(["shown": .bool(!window.content.findBar.isHidden), "text": .string(window.content.findBar.field.stringValue), "found": window.content.findBar.found.map { .bool($0) } ?? .null])
+        out["badge"] = .string(NSApp.dockTile.badgeLabel ?? "")
+        out["emptyPane"] = .bool(window.content.emptyShown)
         out["listEmpty"] = .string(window.sidebar.emptyText)
         out["query"] = .string(model.query)
         let field = window.searchField
@@ -386,6 +389,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         appMenu.addItem(withTitle: "Quit Bridge", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         main.addItem(withTitle: "Bridge", action: nil, keyEquivalent: "").submenu = appMenu
 
+        func add(_ menu: NSMenu, _ title: String, _ command: String, _ key: String, _ mods: NSEvent.ModifierFlags = .command) {
+            let i = menu.addItem(withTitle: title, action: #selector(MainWindow.menuCommand(_:)), keyEquivalent: key)
+            i.keyEquivalentModifierMask = mods
+            i.representedObject = command
+        }
+
+        let file = NSMenu(title: "File")
+        add(file, Model.untitled, "new", "n")
+        add(file, "Open in New Window", "window", "o", [.command, .option])
+        file.addItem(.separator())
+        file.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        file.addItem(.separator())
+        add(file, "Reveal in Finder", "reveal", "R", [.command, .shift])
+        add(file, "Remove from List", "remove", "\u{8}")
+        main.addItem(withTitle: "File", action: nil, keyEquivalent: "").submenu = file
+
         let edit = NSMenu(title: "Edit")
         edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
         edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
@@ -395,47 +414,55 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         edit.addItem(.separator())
-        edit.addItem(withTitle: "Find…", action: #selector(MainWindow.menuCommand(_:)), keyEquivalent: "f").representedObject = "find"
+        let find = NSMenu(title: "Find")
+        add(find, "Find…", "find-page", "f")
+        add(find, "Find Next", "find-next", "g")
+        add(find, "Find Previous", "find-previous", "G", [.command, .shift])
+        find.addItem(.separator())
+        add(find, "Search Pages", "find", "f", [.command, .option])
+        edit.addItem(withTitle: "Find", action: nil, keyEquivalent: "").submenu = find
         main.addItem(withTitle: "Edit", action: nil, keyEquivalent: "").submenu = edit
 
         let view = NSMenu(title: "View")
         view.addItem(withTitle: "Show Sidebar", action: #selector(NSSplitViewController.toggleSidebar(_:)), keyEquivalent: "s").keyEquivalentModifierMask = [.command, .control]
+        add(view, "Hide Crossed", "crossed", "c", [.command, .option])
+        view.addItem(.separator())
+        add(view, "Waiting", "scope-waiting", "1")
+        add(view, "All", "scope-all", "2")
+        add(view, "Earlier", "scope-earlier", "3")
+        view.addItem(.separator())
+        add(view, "Zoom In", "zoom-in", "+")
+        add(view, "Zoom Out", "zoom-out", "-")
+        add(view, "Actual Size", "zoom-reset", "0")
+        view.addItem(.separator())
         view.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f").keyEquivalentModifierMask = [.command, .control]
         main.addItem(withTitle: "View", action: nil, keyEquivalent: "").submenu = view
 
-        let bridge = NSMenu(title: "Bridge")
-        func item(_ title: String, _ command: String, _ key: String, _ mods: NSEvent.ModifierFlags = .command) {
-            let i = bridge.addItem(withTitle: title, action: #selector(MainWindow.menuCommand(_:)), keyEquivalent: key)
-            i.keyEquivalentModifierMask = mods
-            i.representedObject = command
-        }
-        item(Model.untitled, "new", "n")
-        item("Open in New Window", "window", "o", [.command, .option])
-        bridge.addItem(.separator())
-        item("Point", "point", "p", [.command, .shift])
-        item("Send", "send", "\r")
-        bridge.addItem(.separator())
-        item("Hide Crossed", "crossed", "c", [.command, .option])
-        item("Cross", "cross", "e")
-        item("Uncross", "uncross", "E", [.command, .shift])
-        item("Remove from List", "remove", "\u{8}")
-        item("Reveal in Finder", "reveal", "R", [.command, .shift])
-        bridge.addItem(.separator())
-        item("Zoom In", "zoom-in", "+")
-        item("Zoom Out", "zoom-out", "-")
-        item("Actual Size", "zoom-reset", "0")
-        bridge.addItem(.separator())
-        item("Previous Version", "previous", "[")
-        item("Next Version", "next", "]")
-        main.addItem(withTitle: "Bridge", action: nil, keyEquivalent: "").submenu = bridge
+        let page = NSMenu(title: "Page")
+        add(page, "Send", "send", "\r")
+        add(page, "Point", "point", "p", [.command, .shift])
+        page.addItem(.separator())
+        add(page, "Next Page", "next-page", String(UnicodeScalar(NSDownArrowFunctionKey)!), [.command, .option])
+        add(page, "Previous Page", "previous-page", String(UnicodeScalar(NSUpArrowFunctionKey)!), [.command, .option])
+        page.addItem(.separator())
+        add(page, "Mark as Unread", "toggle-unread", "U", [.command, .shift])
+        add(page, "Cross Off", "toggle-cross", "C", [.command, .shift])
+        page.addItem(.separator())
+        add(page, "Previous Version", "previous", "[")
+        add(page, "Next Version", "next", "]")
+        main.addItem(withTitle: "Page", action: nil, keyEquivalent: "").submenu = page
 
         let windowMenu = NSMenu(title: "Window")
-        windowMenu.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         windowMenu.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         windowMenu.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
         windowMenu.addItem(.separator())
         windowMenu.addItem(withTitle: "Bring All to Front", action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
         main.addItem(withTitle: "Window", action: nil, keyEquivalent: "").submenu = windowMenu
+
+        let help = NSMenu(title: "Help")
+        help.addItem(withTitle: "Bridge on GitHub", action: #selector(openHelp), keyEquivalent: "").target = self
+        main.addItem(withTitle: "Help", action: nil, keyEquivalent: "").submenu = help
+        NSApp.helpMenu = help
         NSApp.mainMenu = main
         NSApp.windowsMenu = windowMenu
     }
@@ -444,11 +471,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         perform(menu: sender.representedObject as? String ?? "")
     }
 
+    @objc func openHelp() {
+        NSWorkspace.shared.open(URL(string: "https://github.com/medienbaecker/bridge")!)
+    }
+
     func perform(menu command: String) {
         switch command {
         case "point": freeze()
-        case "new", "crossed":
-            if command == "new" || window.window?.isVisible != true { window.showWindow(nil) }
+        case "new", "crossed", "scope-waiting", "scope-all", "scope-earlier":
+            if command != "crossed" || window.window?.isVisible != true { window.showWindow(nil) }
             _ = window.perform(command: command, argument: nil)
         default: break
         }
@@ -456,7 +487,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         switch item.representedObject as? String {
-        case nil, "new", "point": return true
+        case nil, "new", "point", "scope-waiting", "scope-all", "scope-earlier": return true
         case "crossed":
             item.title = window.crossedTitle
             return true

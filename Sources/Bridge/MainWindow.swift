@@ -4,7 +4,13 @@ import BridgeCore
 
 final class SplitController: NSSplitViewController {
     var optimalWidth: () -> CGFloat = { 0 }
+    var onResize: () -> Void = {}
     private var snapped = false
+
+    override func splitViewDidResizeSubviews(_ notification: Notification) {
+        super.splitViewDidResizeSubviews(notification)
+        onResize()
+    }
 
     override func splitView(_ splitView: NSSplitView, constrainSplitPosition proposedPosition: CGFloat, ofSubviewAt dividerIndex: Int) -> CGFloat {
         let position = proposedPosition
@@ -22,7 +28,7 @@ final class SplitController: NSSplitViewController {
     }
 }
 
-final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate, NSToolbarItemValidation, NSMenuItemValidation {
+final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate, NSToolbarItemValidation, NSMenuItemValidation, NSSearchFieldDelegate {
     let model: Model
     let sidebar: SidebarController
     let content = ContentController()
@@ -88,8 +94,18 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         window.contentViewController = split
         window.setContentSize(NSSize(width: 1180, height: 720))
         window.minSize = NSSize(width: 880, height: 400)
-        split.splitView.setPosition(200, ofDividerAt: 0)
-        split.splitView.setPosition(200 + 260, ofDividerAt: 1)
+        let columns = Model.remembered("columns") as? [Double] ?? []
+        let sideWidth = columns.count == 3 ? columns[0] : 200
+        split.splitView.setPosition(sideWidth, ofDividerAt: 0)
+        split.splitView.setPosition(sideWidth + (columns.count == 3 ? columns[1] : 260), ofDividerAt: 1)
+        if columns.count == 3, columns[2] == 1 { side.isCollapsed = true }
+        split.onResize = { [weak self] in
+            guard let self, self.window?.isVisible == true, split.splitView.arrangedSubviews.count == 3 else { return }
+            let views = split.splitView.arrangedSubviews
+            let collapsed = split.splitViewItems[0].isCollapsed
+            let columns: [Double] = [collapsed ? (Model.remembered("columns") as? [Double])?.first ?? 200 : views[0].frame.width, views[1].frame.width, collapsed ? 1 : 0]
+            if Model.remembered("columns") as? [Double] != columns { Model.remember(columns, "columns") }
+        }
 
         let toolbar = NSToolbar(identifier: "Bridge.toolbar")
         toolbar.delegate = self
@@ -101,7 +117,7 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         NotificationCenter.default.addObserver(self, selector: #selector(fitSearchAfterLayout), name: NSView.frameDidChangeNotification, object: content.view)
         projects.onRelaunch = { (NSApp.delegate as? AppDelegate)?.relaunch() }
         projects.onSelect = { [weak self] scope in
-            guard let self, model.scope != scope else { return }
+            guard let self, model.scope != scope || !model.query.isEmpty else { return }
             if !model.query.isEmpty { searchField.stringValue = ""; model.query = "" }
             model.scope = scope
             model.settleSelection()
@@ -113,6 +129,8 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
             case "cross": cross(targets, true)
             case "uncross": cross(targets, false)
             case "remove": remove(targets)
+            case "read": model.setUnread(targets, false)
+            case "unread": model.setUnread(targets, true)
             case "reveal": if let t = targets.first { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: t)]) }
             case "window": for t in targets { openWindow(t) }
             default: break
@@ -338,6 +356,9 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         let page = model.selectedPage
         let away = page.flatMap { windows[$0.location] }
         content.show(page: away == nil ? page : nil)
+        content.showEmpty(page == nil)
+        let waiting = model.waitingCount()
+        NSApp.dockTile.badgeLabel = waiting > 0 ? "\(waiting)" : nil
         content.showAway(away.map { w in { w.showWindow(nil) } })
         for w in windows.values { w.refresh() }
         content.showBanner(away == nil ? page?.bannerText : nil)
@@ -365,7 +386,8 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
             searchField.placeholderString = "Page or project"
             searchField.target = self
             searchField.action = #selector(searched(_:))
-            searchField.toolTip = "Search page titles (⌘F)"
+            searchField.delegate = self
+            searchField.toolTip = "Search pages (⌥⌘F)"
             searchWidth.isActive = true
             item.view = searchField
             item.label = "Search"
@@ -475,6 +497,13 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         search(sender.stringValue)
     }
 
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        guard control === searchField, [#selector(NSResponder.moveDown(_:)), #selector(NSResponder.insertNewline(_:))].contains(selector), !sidebar.roots.isEmpty else { return false }
+        window?.makeFirstResponder(sidebar.outline)
+        if sidebar.outline.selectedRowIndexes.isEmpty { sidebar.step(1) }
+        return true
+    }
+
     func search(_ query: String) {
         let query = query.trimmingCharacters(in: .whitespaces)
         guard query != model.query else { return }
@@ -498,6 +527,18 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         switch command {
         case "cross": return entry.map { !$0.crossed } ?? false
         case "uncross": return entry?.crossed ?? false
+        case "toggle-cross":
+            item.title = entry?.crossed == true ? "Uncross" : "Cross Off"
+            return entry != nil
+        case "toggle-unread":
+            item.title = entry?.unread == true ? "Mark as Read" : "Mark as Unread"
+            return entry != nil
+        case "next-page", "previous-page": return !sidebar.roots.isEmpty
+        case "find-page": return shownPage != nil
+        case "find-next", "find-previous": return shownPage != nil && content.findBar.canStep
+        case "scope-waiting", "scope-all", "scope-earlier":
+            item.state = model.query.isEmpty && model.scope.key == command.dropFirst(6) ? .on : .off
+            return true
         case "crossed":
             item.title = crossedTitle
             return true
@@ -599,6 +640,15 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         case "closewindow": guard let w = argument.flatMap({ windows[$0] }) else { return false }; w.close(); return true
         case "project": model.scope = Scope(key: argument ?? "waiting"); model.settleSelection(); refresh(); return true
         case "find": window?.makeKeyAndOrderFront(nil); window?.makeFirstResponder(searchField); return true
+        case "searchdown": return control(searchField, textView: NSTextView(), doCommandBy: #selector(NSResponder.moveDown(_:)))
+        case "scope-waiting", "scope-all", "scope-earlier": projects.onSelect(Scope(key: String(command.dropFirst(6)))); return true
+        case "next-page": sidebar.step(1); return true
+        case "previous-page": sidebar.step(-1); return true
+        case "find-page":
+            guard let web = shownPage?.webView else { return false }
+            content.findBar.open(in: web, text: argument); return true
+        case "find-next": content.findBar.step(backwards: false); return true
+        case "find-previous": content.findBar.step(backwards: true); return true
         case "search": searchField.stringValue = argument ?? ""; search(argument ?? ""); return true
         case "crossed": model.showCrossed = argument == nil ? !model.showCrossed : argument == "show"; model.settleSelection(); refresh(); return true
         default: break
@@ -615,6 +665,12 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         case "sendto": if !sendDraft(page.location, to: argument ?? "") { return false }
         case "cross": cross(targets(page), true); return true
         case "uncross": cross(targets(page), false); return true
+        case "toggle-cross":
+            let chosen = targets(page)
+            cross(chosen, !chosen.allSatisfy { model.listing.entry($0)?.crossed == true }); return true
+        case "toggle-unread":
+            let chosen = targets(page)
+            model.setUnread(chosen, !chosen.allSatisfy { model.listing.entry($0)?.unread == true }); return true
         case "remove": remove(targets(page)); return true
         case "undelivered": page.undelivered = argument
         case "select-add":
@@ -639,6 +695,15 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
             let menu = outline.menu(for: event)
             rowMenuTitles = (menu?.items ?? []).filter { !$0.isSeparatorItem }.map { $0.title }
             rowMenuTargets = (menu?.items.first?.representedObject as? [Any])?.dropFirst().first as? [String] ?? []
+        case "swipe":
+            guard let argument else { return false }
+            let row = sidebar.row(for: argument)
+            guard row >= 0 else { return false }
+            rowMenuTitles = [NSTableView.RowActionEdge.leading, .trailing].flatMap { sidebar.tableView(sidebar.outline, rowActionsForRow: row, edge: $0).map(\.title) }
+        case "listkey":
+            let code: UInt16 = argument == "delete" ? 51 : 36
+            guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window!.windowNumber, context: nil, characters: code == 51 ? "\u{7f}" : "\r", charactersIgnoringModifiers: code == 51 ? "\u{7f}" : "\r", isARepeat: false, keyCode: code) else { return false }
+            sidebar.outline.keyDown(with: event)
         case "rowmenu":
             guard let argument else { return false }
             let row = sidebar.row(for: argument)
@@ -691,6 +756,14 @@ final class ContentController: NSViewController {
     private var bringBack: (() -> Void)?
     let banner = NSVisualEffectView()
     let bannerLabel = NSTextField(wrappingLabelWithString: "")
+    let findBar = FindBar()
+    private let emptyLabel = NSTextField(labelWithString: "No Page Selected")
+
+    var emptyShown: Bool { !emptyLabel.isHidden }
+
+    func showEmpty(_ empty: Bool) {
+        emptyLabel.isHidden = !empty || !away.isHidden
+    }
 
     func showBanner(_ text: String?) {
         guard text != (banner.isHidden ? nil : bannerLabel.stringValue) else { return }
@@ -745,10 +818,23 @@ final class ContentController: NSViewController {
         banner.addSubview(tint)
         banner.addSubview(bannerLabel)
         banner.addSubview(line)
+        emptyLabel.font = .systemFont(ofSize: 15)
+        emptyLabel.textColor = .tertiaryLabelColor
+        emptyLabel.isHidden = true
+        emptyLabel.translatesAutoresizingMaskIntoConstraints = false
+        findBar.onChange = { [weak self] in self?.view.layoutSubtreeIfNeeded(); self?.inset() }
+        findBar.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(banner)
+        root.addSubview(findBar)
         root.addSubview(away)
+        root.addSubview(emptyLabel)
         NSLayoutConstraint.activate([
-            banner.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor),
+            findBar.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor),
+            findBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            findBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            emptyLabel.centerXAnchor.constraint(equalTo: root.centerXAnchor),
+            emptyLabel.centerYAnchor.constraint(equalTo: root.centerYAnchor),
+            banner.topAnchor.constraint(equalTo: findBar.bottomAnchor),
             banner.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             banner.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             bannerLabel.topAnchor.constraint(equalTo: banner.topAnchor, constant: 7),
@@ -780,7 +866,7 @@ final class ContentController: NSViewController {
 
     func inset() {
         guard let web = shown?.webView else { return }
-        let insets = NSEdgeInsets(top: view.safeAreaInsets.top + (banner.isHidden ? 0 : banner.frame.height), left: 0, bottom: 0, right: 0)
+        let insets = NSEdgeInsets(top: view.safeAreaInsets.top + (findBar.isHidden ? 0 : findBar.frame.height) + (banner.isHidden ? 0 : banner.frame.height), left: 0, bottom: 0, right: 0)
         if web.obscuredContentInsets.top != insets.top { web.obscuredContentInsets = insets }
     }
 
@@ -788,6 +874,7 @@ final class ContentController: NSViewController {
         guard shown !== page else { return }
         container.subviews.forEach { $0.removeFromSuperview() }
         shown = page
+        findBar.close()
         guard let page else { return }
         let web = page.webView
         web.translatesAutoresizingMaskIntoConstraints = false

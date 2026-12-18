@@ -59,6 +59,15 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         outline.dataSource = self
         outline.delegate = self
         outline.menuProvider = { [weak self] row in self?.contextMenu(forRow: row) }
+        outline.onKey = { [weak self] key in
+            guard let self else { return }
+            let targets = selectedLocations
+            let entries = targets.compactMap { self.model.listing.entry($0) }
+            switch key {
+            case "open": onRowCommand("window", targets)
+            default: onRowCommand(entries.allSatisfy(\.crossed) ? "uncross" : "cross", targets)
+            }
+        }
         outline.target = self
         outline.doubleAction = #selector(openClicked)
         outline.setDraggingSourceOperationMask(.move, forLocal: false)
@@ -169,21 +178,54 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         guard !targets.isEmpty else { return nil }
         let entries = targets.compactMap { model.listing.entry($0) }
         let menu = NSMenu()
-        func item(_ title: String, _ command: String, _ key: String = "", _ mods: NSEvent.ModifierFlags = .command) {
-            let i = menu.addItem(withTitle: title, action: #selector(rowCommand(_:)), keyEquivalent: key)
-            i.keyEquivalentModifierMask = mods
+        func item(_ title: String, _ command: String) {
+            let i = menu.addItem(withTitle: title, action: #selector(rowCommand(_:)), keyEquivalent: "")
             i.target = self
             i.representedObject = [command, targets] as [Any]
         }
         let plural = targets.count > 1 ? " \(targets.count) Bridges" : ""
-        item(targets.count > 1 ? "Open\(plural) in New Windows" : "Open in New Window", "window", "o", [.command, .option])
+        item(targets.count > 1 ? "Open\(plural) in New Windows" : "Open in New Window", "window")
         menu.addItem(.separator())
-        if entries.contains(where: { !$0.crossed }) { item("Cross" + plural, "cross", "e") }
-        if entries.contains(where: { $0.crossed }) { item("Uncross" + plural, "uncross", "E", [.command, .shift]) }
+        item(entries.allSatisfy(\.unread) ? "Mark as Read" : "Mark as Unread", entries.allSatisfy(\.unread) ? "read" : "unread")
+        if entries.contains(where: { !$0.crossed }) { item("Cross Off" + plural, "cross") }
+        if entries.contains(where: { $0.crossed }) { item("Uncross" + plural, "uncross") }
         menu.addItem(.separator())
-        if targets.count == 1, entries.first?.kind != .url { item("Reveal in Finder", "reveal", "R", [.command, .shift]) }
-        item(targets.allSatisfy(Paths.owned) ? "Move to Trash" : "Remove from List", "remove", "\u{8}")
+        if targets.count == 1, entries.first?.kind != .url { item("Reveal in Finder", "reveal") }
+        item(targets.allSatisfy(Paths.owned) ? "Move to Trash" : "Remove from List", "remove")
         return menu
+    }
+
+    func step(_ by: Int) {
+        let rows = outline.numberOfRows
+        guard rows > 0 else { return }
+        let current = outline.selectedRowIndexes.last ?? (by > 0 ? -1 : rows)
+        let row = min(max(current + by, 0), rows - 1)
+        outline.selectRowIndexes([row], byExtendingSelection: false)
+        outline.scrollRowToVisible(row)
+    }
+
+    func tableView(_ tableView: NSTableView, rowActionsForRow row: Int, edge: NSTableView.RowActionEdge) -> [NSTableViewRowAction] {
+        guard case .bridge(let entry) = (outline.item(atRow: row) as? Node)?.kind else { return [] }
+        let location = entry.location
+        if edge == .leading {
+            let read = NSTableViewRowAction(style: .regular, title: entry.unread ? "Read" : "Unread") { [weak self] _, _ in
+                self?.onRowCommand(entry.unread ? "read" : "unread", [location])
+            }
+            read.backgroundColor = .systemBlue
+            read.image = NSImage(systemSymbolName: entry.unread ? "envelope.open" : "envelope.badge", accessibilityDescription: nil)
+            return [read]
+        }
+        let remove = NSTableViewRowAction(style: .destructive, title: Paths.owned(location) ? "Trash" : "Remove") { [weak self] _, _ in
+            self?.onRowCommand("remove", [location])
+        }
+        remove.image = NSImage(systemSymbolName: "trash", accessibilityDescription: nil)
+        let cross = NSTableViewRowAction(style: .regular, title: entry.crossed ? "Uncross" : "Cross Off") { [weak self] _, _ in
+            self?.outline.rowActionsVisible = false
+            self?.onRowCommand(entry.crossed ? "uncross" : "cross", [location])
+        }
+        cross.backgroundColor = .systemGray
+        cross.image = NSImage(systemSymbolName: entry.crossed ? "arrow.uturn.backward" : "checkmark", accessibilityDescription: nil)
+        return [remove, cross]
     }
 
     @objc func openClicked() {
@@ -401,6 +443,16 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
 
 final class RowMenuOutlineView: NSOutlineView {
     var menuProvider: (Int) -> NSMenu? = { _ in nil }
+    var onKey: (String) -> Void = { _ in }
+
+    override func keyDown(with event: NSEvent) {
+        guard event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty, selectedRow >= 0 else { return super.keyDown(with: event) }
+        switch event.keyCode {
+        case 36, 76: onKey("open")
+        case 51, 117: onKey("cross")
+        default: super.keyDown(with: event)
+        }
+    }
     var onDragMoved: (NSDraggingSession, NSPoint) -> Void = { _, _ in }
 
     override func draggingSession(_ session: NSDraggingSession, movedTo screenPoint: NSPoint) {

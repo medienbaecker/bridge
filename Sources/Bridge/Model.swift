@@ -146,12 +146,26 @@ final class Model {
         return ended.count
     }
 
+    private var texts: [String: (modified: Date, text: String)] = [:]
+
+    func text(of location: String) -> String {
+        guard ["html", "htm", "md", "txt", "diff", "patch"].contains((location as NSString).pathExtension.lowercased()),
+              let modified = (try? FileManager.default.attributesOfItem(atPath: location))?[.modificationDate] as? Date else { return "" }
+        if let known = texts[location], known.modified == modified { return known.text }
+        let raw = (try? String(contentsOfFile: location, encoding: .utf8)) ?? ""
+        let text = raw.replacingOccurrences(of: "<(script|style)[^>]*>[\\s\\S]*?</\\1>", with: " ", options: .regularExpression)
+            .replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
+        texts[location] = (modified, text)
+        return text
+    }
+
     func matches(_ query: String) -> [BridgeEntry] {
         let words = query.split(whereSeparator: \.isWhitespace)
         let names = projectNames()
         let found = newestFirst().filter { entry in
             let haystack = entry.title + " " + (names[entry.project] ?? name(ofProject: entry.project))
-            return words.allSatisfy { haystack.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+            let found = { (text: String) in words.allSatisfy { text.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil } }
+            return found(haystack) || found(haystack + " " + text(of: entry.location))
         }
         return found.filter { !$0.crossed } + found.filter(\.crossed)
     }
@@ -410,6 +424,11 @@ final class Model {
 
     func markUnread(_ location: String) {
         listing.update(location) { $0.unread = true; $0.presentedAt = Date() }
+        changed()
+    }
+
+    func setUnread(_ locations: [String], _ unread: Bool) {
+        for location in locations { listing.update(location) { $0.unread = unread } }
         changed()
     }
 

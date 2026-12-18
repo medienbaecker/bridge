@@ -79,6 +79,15 @@ final class PageWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         case "point": return true
         case "cross": return entry.map { !$0.crossed } ?? false
         case "uncross": return entry?.crossed ?? false
+        case "toggle-cross":
+            item.title = entry?.crossed == true ? "Uncross" : "Cross Off"
+            return entry != nil
+        case "toggle-unread":
+            item.title = entry?.unread == true ? "Mark as Read" : "Mark as Unread"
+            return entry != nil
+        case "find-page": return true
+        case "find-next", "find-previous": return content.findBar.canStep
+        case "next-page", "previous-page": return false
         case "remove":
             item.title = Paths.owned(page.location) ? "Move to Trash" : "Remove from List"
             return entry != nil
@@ -93,6 +102,11 @@ final class PageWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         case "send": app?.window.send(page, from: window)
         case "cross": app?.window.cross([page.location], true)
         case "uncross": app?.window.cross([page.location], false)
+        case "toggle-cross": app?.window.cross([page.location], page.model.listing.entry(page.location)?.crossed != true)
+        case "toggle-unread": page.model.setUnread([page.location], page.model.listing.entry(page.location)?.unread != true)
+        case "find-page": content.findBar.open(in: page.webView)
+        case "find-next": content.findBar.step(backwards: false)
+        case "find-previous": content.findBar.step(backwards: true)
         case "remove": app?.window.remove([page.location])
         default: guard page.perform(command) else { app?.perform(menu: command); return }
         }
