@@ -82,6 +82,7 @@ final class SettingsWindow: NSWindowController {
     }()
     let loginError = SettingsWindow.hint("")
     let denied = NSStackView()
+    let deniedHint = SettingsWindow.hint("")
     var grid: NSGridView!
 
     init() {
@@ -121,7 +122,7 @@ final class SettingsWindow: NSWindowController {
         denied.orientation = .vertical
         denied.alignment = .leading
         denied.spacing = 6
-        denied.addArrangedSubview(Self.hint("Notifications are turned off for Bridge in System Settings."))
+        denied.addArrangedSubview(deniedHint)
         denied.addArrangedSubview(open)
 
         let grid = NSGridView(views: [
@@ -183,7 +184,11 @@ final class SettingsWindow: NSWindowController {
         }
         updateLogin()
         updateServed()
-        Task { show(denied, await Notify.denied()) }
+        Task {
+            let problem = await Notify.problem()
+            deniedHint.stringValue = problem ?? ""
+            show(denied, problem != nil)
+        }
         super.showWindow(sender)
         window?.makeFirstResponder(nil)
     }
@@ -253,6 +258,7 @@ final class SettingsWindow: NSWindowController {
             "sound": .bool(sound.state == .on), "updates": .bool(updates.state == .on), "appearance": .string(appearance.titleOfSelectedItem ?? ""),
             "loginError": .string(grid.cell(for: loginError)?.row?.isHidden == false ? loginError.stringValue : ""),
             "notificationsDenied": .bool(grid.cell(for: denied)?.row?.isHidden == false),
+            "notificationsHint": .string(deniedHint.stringValue),
             "screen": .string(window?.screen?.localizedName ?? ""),
             "shortcut": .string(KeyboardShortcuts.getShortcut(for: .freezeScreen)?.description ?? ""),
         ])

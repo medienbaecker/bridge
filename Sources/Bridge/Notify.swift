@@ -16,10 +16,22 @@ enum Notify {
         post(entry, body: "Updated · \(entry.projectName)", sound: false)
     }
 
-    static func denied() async -> Bool {
-        if Env.test { return ProcessInfo.processInfo.environment["BRIDGE_NOTIFICATIONS"] == "denied" }
-        guard Bundle.main.bundleIdentifier != nil else { return false }
-        return await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied
+    static let turnedOff = "Notifications are turned off for Bridge in System Settings."
+    static let noBanners = "Desktop is off for Bridge's notifications in System Settings, so a new page shows no banner."
+
+    static func problem() async -> String? {
+        if Env.test {
+            switch ProcessInfo.processInfo.environment["BRIDGE_NOTIFICATIONS"] {
+            case "denied": return turnedOff
+            case "silent": return noBanners
+            default: return nil
+            }
+        }
+        guard Bundle.main.bundleIdentifier != nil else { return nil }
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        if settings.authorizationStatus == .denied { return turnedOff }
+        if settings.authorizationStatus == .authorized, settings.alertStyle == .none { return noBanners }
+        return nil
     }
 
     static func openSystemSettings() {
