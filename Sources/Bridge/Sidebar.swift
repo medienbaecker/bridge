@@ -3,7 +3,7 @@ import BridgeCore
 
 final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutlineViewDelegate {
     final class Node {
-        enum Kind { case bridge(BridgeEntry), header(String) }
+        enum Kind { case bridge(BridgeEntry) }
         let kind: Kind
         var children: [Node] = []
         init(_ kind: Kind) { self.kind = kind }
@@ -113,34 +113,21 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
 
     private var reloadWaiting = false
 
-    var dayShown: Date?
-
     func reload() {
         if dragging { return }
         if outline.swipeActive { reloadWaiting = true; return }
         reloadWaiting = false
-        dayShown = Calendar.current.startOfDay(for: Date())
         reloading = true
         defer { reloading = false }
         let keep = selectedLocations
-        roots = []
-        let dated = model.query.isEmpty && model.scope != .waiting
-        var last: String?
-        for entry in model.shown() {
-            let label = entry.crossed && model.scope != .earlier ? "Crossed" : Self.day(of: entry.presentedAt)
-            if dated, label != last {
-                last = label
-                roots.append(Node(.header(label)))
-            }
-            roots.append(Node(.bridge(entry)))
-        }
+        roots = model.shown().map { Node(.bridge($0)) }
         let hidden = model.showCrossed ? 0 : model.listing.bridges.filter { entry in
             guard entry.crossed else { return false }
             if case .project(let project) = model.scope { return entry.project == project }
             return model.scope == .all
         }.count
         empty.stringValue = !model.query.isEmpty ? "No pages match" : model.scope == .waiting ? "Nothing waiting" : hidden > 0 ? "No bridges\n\(hidden) crossed hidden" : "No bridges"
-        empty.isHidden = roots.contains { if case .bridge = $0.kind { true } else { false } }
+        empty.isHidden = !roots.isEmpty
         outline.reloadData()
         var rows = IndexSet()
         let multi = keep.count > 1 && model.selected.map { keep.contains($0) } == true
@@ -218,12 +205,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         let rows = outline.numberOfRows
         guard rows > 0 else { return }
         let current = outline.selectedRowIndexes.last ?? (by > 0 ? -1 : rows)
-        var row = min(max(current + by, 0), rows - 1)
-        while case .header = (outline.item(atRow: row) as? Node)?.kind {
-            let next = row + (by > 0 ? 1 : -1)
-            guard next >= 0, next < rows else { return }
-            row = next
-        }
+        let row = min(max(current + by, 0), rows - 1)
         outline.selectRowIndexes([row], byExtendingSelection: false)
         outline.scrollRowToVisible(row)
     }
@@ -279,7 +261,6 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     }
 
     func refreshTimes() {
-        if dayShown != Calendar.current.startOfDay(for: Date()) { reload() }
         outline.enumerateAvailableRowViews { row, _ in (row.view(atColumn: 0) as? BridgeCell)?.tick() }
     }
 
@@ -355,7 +336,6 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     func outlineView(_ outlineView: NSOutlineView, heightOfRowByItem item: Any) -> CGFloat {
         switch (item as? Node)?.kind {
         case .bridge(let entry): return subtitle(for: entry) == nil ? 30 : 44
-        case .header: return (item as? Node) === roots.first ? 24 : 28
         default: return 30
         }
     }
@@ -436,19 +416,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
             let cell = outline.makeView(withIdentifier: .init("bridge"), owner: nil) as? BridgeCell ?? BridgeCell()
             cell.configure(entry, waiting: isWaiting(entry), quiet: model.isQuiet(entry), from: subtitle(for: entry), query: model.query)
             return cell
-        case .header(let title):
-            let cell = outline.makeView(withIdentifier: .init("group"), owner: nil) as? NSTableCellView ?? Self.headerCell()
-            cell.textField?.stringValue = title
-            return cell
         }
-    }
-
-    static func day(of date: Date) -> String {
-        let calendar = Calendar.current
-        if calendar.isDateInToday(date) { return "Today" }
-        if calendar.isDateInYesterday(date) { return "Yesterday" }
-        if let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: Date())).day, days < 7 { return "Previous 7 Days" }
-        return "Earlier"
     }
 
     static func headerCell() -> NSTableCellView {
