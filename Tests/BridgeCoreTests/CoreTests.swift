@@ -268,6 +268,14 @@ private let kitOfShapes = ".options { } .draft { } .bars { } .bar { }"
     #expect(Lint(kitCSS: kitOfShapes).run(html: Array(repeating: "lorem", count: 300).joined(separator: " ")).isEmpty)
 }
 
+@Test func lintCountsADataTableAsAPictureAndOnlyItsRemarksAsWords() {
+    let row = "<tr><th>Lorem ipsum dolor</th><td>Sit amet</td><td>12 kWh</td><td>Consectetur adipiscing</td></tr>"
+    let table = "<body>\n<table class=\"data\">" + String(repeating: row, count: 200) + "</table>"
+    #expect(!Lint(kitCSS: kitOfShapes).run(html: table).contains { $0.text.contains("words") })
+    let remark = "<tr><th>Lorem</th><td class=\"remark\">" + Array(repeating: "lorem", count: 30).joined(separator: " ") + "</td></tr>"
+    #expect(Lint(kitCSS: kitOfShapes).run(html: "<body>\n<table class=\"data\">" + String(repeating: remark, count: 10) + "</table>").contains { $0.text.hasPrefix("300 words for 1 picture") })
+}
+
 @Test func lintCountsCalloutsWithAPillAsText() {
     let kit = kitOfShapes + " .card { background: Canvas; } .pill { border: 1px solid; }"
     let card = "<div class=\"card\"><span class=\"pill\">new</span><p>" + Array(repeating: "lorem", count: 30).joined(separator: " ") + "</p></div>\n"

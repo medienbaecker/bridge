@@ -126,7 +126,11 @@ public struct Lint {
         let masked = Self.masked(html)
         let css = Self.ranges(#"(?is)<style[^>]*>(.*?)</style>"#, in: html).map { String(html[$0.inner]) }.joined(separator: "\n")
         let drawn = Self.drawn(in: masked, css: css)
-        let text = Self.blanked(masked, drawn.pictures)
+        let drawnOut = Self.blanked(masked, drawn.pictures)
+        let tables = Self.ranges(#"(?is)<table\b[^>]*\bclass\s*=\s*["'][^"']*\bdata\b[^"']*["'][^>]*>.*?</table>"#, in: drawnOut).map(\.whole)
+        let remark = #"(?is)<(td|th)\b[^>]*\bclass\s*=\s*["'][^"']*\bremark\b[^"']*["'][^>]*>.*?</\1>"#
+        let remarkWords = tables.map { table in String(drawnOut[table]) }.flatMap { t in Self.ranges(remark, in: t).map { Self.words(String(t[$0.whole])) } }.reduce(0, +)
+        let text = Self.blanked(drawnOut, tables.map { drawnOut.distance(from: drawnOut.startIndex, to: $0.lowerBound)..<drawnOut.distance(from: drawnOut.startIndex, to: $0.upperBound) })
         let offset = { (i: String.Index) in text.distance(from: text.startIndex, to: i) }
         var out: [Finding] = []
 
@@ -162,7 +166,7 @@ public struct Lint {
         }
 
         let folded = Self.ranges(#"(?is)<details\b[^>]*>(.*?)</details>"#, in: html).map { String(html[$0.inner]).replacingOccurrences(of: #"(?is)<(pre|script|style|svg)\b.*?</\1>"#, with: " ", options: .regularExpression) }
-        let total = Self.words(text) + folded.map(Self.words).reduce(0, +)
+        let total = Self.words(text) + remarkWords + folded.map(Self.words).reduce(0, +)
         let pictures = drawn.count + Self.ranges(#"(?i)<table\b|\blanguage-mermaid\b"#, in: html).count
         let allowed = Self.pageWords + Self.wordsPerPicture * pictures
         if total > allowed {

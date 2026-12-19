@@ -291,6 +291,10 @@ shape for what would otherwise be a hand-spaced `pre`.
 </table>
 ```
 
+A `table.data` counts as one picture, however many rows it has: its cells
+are data, not prose. Only its `.remark` cells count toward the page's words.
+Keep the rows in the markup so the page patches in place.
+
 ### Tuning by feel: dials and colour
 
 Numbers the user tunes by feel are dials, not sliders: one filled row per
