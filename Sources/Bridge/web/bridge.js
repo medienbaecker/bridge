@@ -590,6 +590,42 @@ function __bridgeInit(options) {
     beforeNodeMorphed: (node) => !ours(node),
   };
 
+  const textBlocks = 'p, li, h1, h2, h3, h4, h5, h6, td, th, pre, blockquote, figcaption, dt, dd, summary, label, button';
+
+  function blockTexts() {
+    const texts = new Map();
+    for (const el of document.body.querySelectorAll(textBlocks)) {
+      if (el.closest('[class*="bridge-"]:not(.bridge-md)')) continue;
+      const text = el.textContent.replace(/\s+/g, ' ').trim();
+      if (text) texts.set(text, (texts.get(text) || 0) + 1);
+    }
+    return texts;
+  }
+
+  function markChanged(before) {
+    const marks = [];
+    for (const el of document.body.querySelectorAll(textBlocks)) {
+      if (el.closest('[class*="bridge-"]:not(.bridge-md)')) continue;
+      const text = el.textContent.replace(/\s+/g, ' ').trim();
+      if (!text) continue;
+      const left = before.get(text) || 0;
+      if (left > 0) before.set(text, left - 1); else marks.push(el);
+    }
+    const outermost = marks.filter((el) => !marks.some((other) => other !== el && other.contains(el)));
+    if (!outermost.length || outermost.length > 24) return;
+    const run = () => {
+      for (const el of outermost) {
+        el.animate([
+          { outline: '2px solid rgb(10 132 255 / 0.9)', outlineOffset: '3px' },
+          { outline: '2px solid rgb(10 132 255 / 0.9)', outlineOffset: '3px', offset: 0.5 },
+          { outline: '2px solid rgb(10 132 255 / 0)', outlineOffset: '3px' },
+        ], { duration: 2400, easing: 'ease-out' });
+      }
+    };
+    if (document.visibilityState === 'visible') return run();
+    document.addEventListener('visibilitychange', run, { once: true });
+  }
+
   function highlight() {
     if (typeof Prism === 'undefined') return;
     for (const code of document.querySelectorAll('code[class*="language-"]:not(.language-diff)')) {
@@ -801,6 +837,7 @@ function __bridgeInit(options) {
       if (structure(document.body) !== structure(was.body)) return { reload: true, reason: 'script-built' };
     }
     Idiomorph.morph(document.head, doc.head, { morphStyle: 'innerHTML', callbacks: morphCallbacks });
+    const before = blockTexts();
     Idiomorph.morph(document.body, doc.body, { morphStyle: 'outerHTML', ignoreActiveValue: true, callbacks: morphCallbacks });
     document.title = doc.title;
     state.patches += 1;
@@ -817,6 +854,7 @@ function __bridgeInit(options) {
     const payload = await post('shape', s);
     apply(payload);
     propose(proposals(doc));
+    markChanged(before);
     return { reload: false };
   }
 
