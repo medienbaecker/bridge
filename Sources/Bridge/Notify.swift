@@ -13,7 +13,7 @@ enum Notify {
 
     static func updated(_ entry: BridgeEntry?) {
         guard let entry, Settings.updateNotices else { return }
-        post(entry, body: "Updated · \(entry.projectName)", sound: false)
+        post(entry, body: "Updated · \(entry.projectName)", sound: false, quiet: true)
     }
 
     static let turnedOff = "Notifications are turned off for Bridge in System Settings."
@@ -39,7 +39,7 @@ enum Notify {
         NSWorkspace.shared.open(url)
     }
 
-    static func post(_ entry: BridgeEntry, body: String, sound: Bool) {
+    static func post(_ entry: BridgeEntry, body: String, sound: Bool, quiet: Bool = false) {
         guard Bundle.main.bundleIdentifier != nil else { return }
         let center = UNUserNotificationCenter.current()
         if !asked {
@@ -52,6 +52,7 @@ enum Notify {
         if sound { content.sound = .default }
         content.userInfo = ["location": entry.location]
         content.threadIdentifier = entry.project
+        if quiet { content.interruptionLevel = .passive }
         center.add(UNNotificationRequest(identifier: entry.id, content: content, trigger: nil)) { _ in }
     }
 
