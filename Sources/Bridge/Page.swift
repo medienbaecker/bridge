@@ -40,7 +40,6 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
     var missing = false
     var unknownClasses: [String] = []
     var collidingClasses: [String] = []
-    var changeSummary: String?
     var note: String?
     var undelivered: String?
     var lastContent: Data?
@@ -99,7 +98,6 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
         if !preview, let shown = model.lastShown[location] {
             versionContent = shown.content
             shape = shown.shape
-            changeSummary = shown.changeSummary
             zoom = shown.zoom
         }
     }
@@ -107,11 +105,10 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
     struct Shown {
         let content: Data?
         let shape: String?
-        let changeSummary: String?
         let zoom: CGFloat
     }
 
-    var shown: Shown { Shown(content: versionContent, shape: shape, changeSummary: changeSummary, zoom: zoom) }
+    var shown: Shown { Shown(content: versionContent, shape: shape, zoom: zoom) }
 
     func watch() {
         let inPlace = media.keys.filter { Self.existingFolder(of: $0) == ($0 as NSString).deletingLastPathComponent }
@@ -182,7 +179,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
         if let unreadable { return "Nothing here will be saved: \(unreadable)" }
         if missing { return "This page's file is gone: \(location). What was answered is kept." }
         if let undelivered { return undelivered }
-        if let n = note ?? changeSummary { return n }
+        if let note { return note }
         // No echo of the answer here: the toolbar already shows the sent state, and an
         // answer can be far too long for chrome.
         return nil
@@ -578,7 +575,6 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
         sidecar.sentAnswers = sidecar.answers
         sidecar.collectedAt = nil
         sidecar.collectedBy = nil
-        changeSummary = nil
         save()
         model.onChange()
         call("__bridge.status(status)", ["status": "sent"])
@@ -616,8 +612,6 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
         sidecar.history.append(old)
         let added = questions.filter { !old.questions.contains($0) }
         let removed = old.questions.filter { !questions.contains($0) }
-        let parts = Self.questionChanges(added: added, removed: removed)
-        changeSummary = "Changed since you answered: " + (parts.isEmpty ? "the options changed" : parts.joined(separator: "; ")) + ". Version \(sidecar.version + 1)."
         bump = (lastContent, Self.changes(from: before, to: shape, added: added, removed: removed))
         sidecar.version += 1
         sidecar.fingerprint = fp

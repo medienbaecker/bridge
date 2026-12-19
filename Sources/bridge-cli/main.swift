@@ -424,7 +424,7 @@ func postWrite() -> Never {
             if v["bumpedByThis"]?.boolValue == true {
                 let version = v["version"]?.intValue ?? 0
                 let why = v["why"]?.stringValue ?? "the options changed"
-                text = "Bridge: this write made \(file) version \(version) (\(why)). The user's answers moved to history, their Send was taken back, and they now see \"changed since you answered\". "
+                text = "Bridge: this write made \(file) version \(version) (\(why)). The user's answers moved to history, and their Send was taken back. "
                     + "A new version comes from changing a data-record key, the offered data-values, or what a control accepts (an input's type, a range's min or max, a select's options); wording, layout and a range's value or step are free. "
                     + "Every further change like this costs them another version. To start the page over instead, `\(me) --reset \(path)` and present it again."
             }

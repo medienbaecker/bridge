@@ -42,12 +42,12 @@ check_json "send taken back" "$read" '.status' "open"
 check_json "answers cleared" "$read" '.answers | length' "0"
 check_json "history keeps version 1 answers" "$read" '.history[0].answers.layout' "grid"
 state=$(bridge --state)
-check_json "the strip above the page carries it" "$state" '.bannerStrip.text' "Changed since you answered: asks density. Version 2."
+check_json "no banner above the page" "$state" '.bannerStrip' "null"
 check_json "unread again" "$state" '.sidebar[0].bridges[0].unread' "true"
 check_json "still no reload" "$(js "return window.__marker")" '.' "alive"
 check_json "page shows what the user said last time" "$(js "return document.querySelector('.bridge-previous').textContent")" '.' "Grid"
 check_json "the old choice is no longer marked" "$(js "return document.querySelector('[data-value=grid]').hasAttribute('data-selected')")" '.' "false"
-snap changed "Version 2: changed-since-you-answered banner, last-time hints"
+snap changed "Version 2: last-time hints"
 
 # 4. Walking back through versions
 state=$(bridge --do previous)

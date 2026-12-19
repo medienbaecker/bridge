@@ -293,7 +293,7 @@ What the rewrite changes decides what it costs:
   `data-record` key, changing the offered `data-value`s, or changing what a
   control accepts (an input's type, a range's `min` or `max`, a select's
   options) moves their answers into history, takes their Send back, and shows
-  them "changed since you answered" with what they said last time. They are told.
+  them what they said last time beside each question.
   `--read` shows `version: 2` and `history`. Do this when you mean it, not
   casually: tuning a range's bounds back and forth costs them a version each
   time. A range's `value` and `step` are free. A Write or Edit that makes a
