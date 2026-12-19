@@ -6,9 +6,22 @@ import BridgeCore
 enum Notify {
     nonisolated(unsafe) static var asked = false
 
-    static func arrived(_ entry: BridgeEntry?) {
+    static func arrived(_ entry: BridgeEntry?, offers: [(value: String, label: String)] = []) {
         guard let entry else { return }
-        post(entry, body: "Bridge from \(entry.projectName)", sound: Settings.arrivalSound)
+        post(entry, body: "Bridge from \(entry.projectName)", sound: Settings.arrivalSound, offers: offers)
+    }
+
+    static let answerPrefix = "answer:"
+    nonisolated(unsafe) static var categories: [String: UNNotificationCategory] = [:]
+
+    static func category(for entry: BridgeEntry, offers: [(value: String, label: String)]) -> String? {
+        guard !offers.isEmpty else { return nil }
+        let id = "offers-" + entry.id
+        categories[id] = UNNotificationCategory(identifier: id, actions: offers.map {
+            UNNotificationAction(identifier: answerPrefix + $0.value, title: $0.label, options: [])
+        }, intentIdentifiers: [])
+        UNUserNotificationCenter.current().setNotificationCategories(Set(categories.values))
+        return id
     }
 
     static func updated(_ entry: BridgeEntry?) {
@@ -39,7 +52,7 @@ enum Notify {
         NSWorkspace.shared.open(url)
     }
 
-    static func post(_ entry: BridgeEntry, body: String, sound: Bool, quiet: Bool = false) {
+    static func post(_ entry: BridgeEntry, body: String, sound: Bool, quiet: Bool = false, offers: [(value: String, label: String)] = []) {
         guard Bundle.main.bundleIdentifier != nil else { return }
         let center = UNUserNotificationCenter.current()
         if !asked {
@@ -53,6 +66,7 @@ enum Notify {
         content.userInfo = ["location": entry.location]
         content.threadIdentifier = entry.project
         if quiet { content.interruptionLevel = .passive }
+        if let category = category(for: entry, offers: offers) { content.categoryIdentifier = category }
         center.add(UNNotificationRequest(identifier: entry.id, content: content, trigger: nil)) { _ in }
     }
 
@@ -60,5 +74,6 @@ enum Notify {
     static func withdraw(_ entry: BridgeEntry?) {
         guard let entry, !Env.test, Bundle.main.bundleIdentifier != nil else { return }
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [entry.id])
+        if categories.removeValue(forKey: "offers-" + entry.id) != nil { UNUserNotificationCenter.current().setNotificationCategories(Set(categories.values)) }
     }
 }

@@ -250,7 +250,22 @@ function __bridgeInit(options) {
     try { declared = JSON.parse(root.dataset.bridgeDeclare || '[]'); } catch (e) { /* malformed */ }
     for (const k of declared) if (!(k in q)) { q[k] = ['api']; api.push(k); }
     const questions = Object.keys(q).sort();
-    return { questions, api, shape: JSON.stringify(questions.map((k) => [k, q[k].sort()])) };
+    return { questions, api, offers: offers(questions, api), shape: JSON.stringify(questions.map((k) => [k, q[k].sort()])) };
+  }
+
+  function offers(questions, api) {
+    if (questions.length !== 1 || api.length) return [];
+    const els = [...document.querySelectorAll(`[data-record="${CSS.escape(questions[0])}"]`)];
+    const name = (el) => (el.querySelector('strong')?.textContent || el.textContent).trim().replace(/\s+/g, ' ').slice(0, 40);
+    const list = els.map((el) => {
+      if (el.dataset.value !== undefined && !el.classList.contains('color') && !el.closest('[data-multiple]')) return [el.dataset.value, name(el)];
+      if (el.matches('input[type=radio]')) {
+        const label = el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`);
+        return [el.value, label ? name(label) : el.value];
+      }
+      return null;
+    });
+    return list.length >= 2 && list.length <= 6 && list.every((o) => o && o[1]) ? list : [];
   }
 
   function setStatus(status) {

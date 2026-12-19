@@ -203,6 +203,10 @@ to your session's inbox; what it carries is the user's own answer, so act on
 it as theirs. Then read the full answer if you need the git
 context (`ground`), act on it, then `bridge --cross` it (see Ending a bridge).
 
+A page that asks one thing with 2 to 6 options can be answered from its
+banner: each option's `<strong>` (or a radio's label) becomes a button. Give
+options short names when a quick answer is likely.
+
 Read at any time to see what they have clicked so far:
 
 ```sh

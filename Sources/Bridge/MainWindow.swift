@@ -593,6 +593,7 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         case "settings": (NSApp.delegate as? AppDelegate)?.showSettings(); return true
         case "freeze": (NSApp.delegate as? AppDelegate)?.freeze(fromBridge: argument == "front"); return true
         case "point": Self.point(shownPage); return true
+        case "banner-answer": guard let page = shownPage, let argument else { return false }; page.answer(argument); return true
         case "freeze-mark":
             let n = (argument ?? "").split(separator: " ").compactMap { Double($0) }
             guard let freeze = Freeze.current, n.count == 2 || n.count == 4 else { return false }

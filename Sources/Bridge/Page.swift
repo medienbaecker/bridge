@@ -54,6 +54,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
     var frames: [WKFrameInfo] = []
     var frameLinks: [String: Links] = [:]
     var shape: String?
+    var offers: [(value: String, label: String)] = []
     var shapedContent: Data?
     var bump: (content: Data?, why: String)?
     var zoom: CGFloat = 1 { didSet { webView.pageZoom = zoom } }
@@ -349,6 +350,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
         case "shape":
             if !preview, viewingVersion == nil, !buildFailed, !missing, !crashedOut, let shape = body["shape"] as? String {
                 applyShape(shape, questions: body["questions"] as? [String] ?? [], api: body["api"] as? [String] ?? [])
+                offers = (body["offers"] as? [[String]] ?? []).compactMap { $0.count == 2 ? ($0[0], $0[1]) : nil }
             }
             replyHandler(readyPayload(viewing: shownVersion), nil)
         case "frame-ready":
@@ -578,6 +580,14 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
         save()
         model.onChange()
         call("__bridge.status(status)", ["status": "sent"])
+    }
+
+    func answer(_ value: String) {
+        guard let key = sidecar.questions.first, sidecar.questions.count == 1 else { return }
+        record(key, .string(value))
+        send()
+        if ready { call("__bridge.apply(payload)", ["payload": readyPayload(viewing: viewingVersion)]) }
+        model.markRead(location)
     }
 
     // MARK: Versions

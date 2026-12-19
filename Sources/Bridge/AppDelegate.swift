@@ -106,7 +106,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let location = response.notification.request.content.userInfo["location"] as? String
+        let action = response.actionIdentifier
         await MainActor.run {
+            if action.hasPrefix(Notify.answerPrefix), let location {
+                model.page(for: location).answer(String(action.dropFirst(Notify.answerPrefix.count)))
+                return
+            }
             NSApp.activate()
             window.showWindow(nil)
             _ = window.select(location)
@@ -148,7 +153,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         let page = model.page(for: location)
         Task { @MainActor in
             for _ in 0..<20 where !page.ready { try? await Task.sleep(for: .milliseconds(100)) }
-            Notify.arrived(model.listing.entry(location))
+            Notify.arrived(model.listing.entry(location), offers: page.offers)
         }
     }
 
@@ -248,6 +253,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         if let page = model.selectedPage {
             out["selected"] = .string(page.location)
             out["title"] = .string(page.title)
+            out["offers"] = .array(page.offers.map { .array([.string($0.value), .string($0.label)]) })
             out["missing"] = .bool(page.missing)
             out["status"] = .string(page.sidecar.status)
             out["version"] = .number(Double(page.sidecar.version))
