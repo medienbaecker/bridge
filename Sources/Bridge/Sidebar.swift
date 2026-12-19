@@ -434,7 +434,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         switch node.kind {
         case .bridge(let entry):
             let cell = outline.makeView(withIdentifier: .init("bridge"), owner: nil) as? BridgeCell ?? BridgeCell()
-            cell.configure(entry, waiting: isWaiting(entry), quiet: model.isQuiet(entry), from: subtitle(for: entry))
+            cell.configure(entry, waiting: isWaiting(entry), quiet: model.isQuiet(entry), from: subtitle(for: entry), query: model.query)
             return cell
         case .header(let title):
             let cell = outline.makeView(withIdentifier: .init("group"), owner: nil) as? NSTableCellView ?? Self.headerCell()
@@ -806,8 +806,9 @@ final class BridgeCell: NSTableCellView {
         if let presentedAt { time.stringValue = SidebarController.ago(presentedAt) }
     }
 
-    func configure(_ entry: BridgeEntry, waiting: Bool, quiet: Bool = false, from: String? = nil) {
+    func configure(_ entry: BridgeEntry, waiting: Bool, quiet: Bool = false, from: String? = nil, query: String = "") {
         text = entry.title
+        words = query.split(whereSeparator: \.isWhitespace).map(String.init)
         let name = (from?.isEmpty == false) ? from : nil
         project.stringValue = name ?? ""
         project.isHidden = name == nil
@@ -827,6 +828,7 @@ final class BridgeCell: NSTableCellView {
 
     private(set) var unread = false
     private(set) var agentColour: NSColor?
+    private var words: [String] = []
 
     // An accent dot on the accent pill would vanish, so on the emphasized pill it
     // takes the pill's text colour.
@@ -847,7 +849,16 @@ final class BridgeCell: NSTableCellView {
         style.lineBreakMode = .byTruncatingTail
         var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: colour, .paragraphStyle: style]
         if struck { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
-        title.attributedStringValue = NSAttributedString(string: text, attributes: attributes)
+        let styled = NSMutableAttributedString(string: text, attributes: attributes)
+        let bold = NSFont.systemFont(ofSize: NSFont.systemFontSize, weight: .bold)
+        for word in words {
+            var start = text.startIndex
+            while let found = text.range(of: word, options: [.caseInsensitive, .diacriticInsensitive], range: start..<text.endIndex) {
+                styled.addAttribute(.font, value: bold, range: NSRange(found, in: text))
+                start = found.upperBound
+            }
+        }
+        title.attributedStringValue = styled
         // On the emphasized pill a secondary grey would disappear into the accent.
         project.textColor = backgroundStyle == .emphasized
             ? NSColor.alternateSelectedControlTextColor.withAlphaComponent(dim ? 0.55 : 0.7)
