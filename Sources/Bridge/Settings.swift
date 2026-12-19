@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage.CIFilterBuiltins
 import BridgeCore
 import KeyboardShortcuts
 import ServiceManagement
@@ -80,6 +81,7 @@ final class SettingsWindow: NSWindowController {
         hint.isSelectable = true
         return hint
     }()
+    let code = NSImageView()
     let loginError = SettingsWindow.hint("")
     let denied = NSStackView()
     let deniedHint = SettingsWindow.hint("")
@@ -139,10 +141,14 @@ final class SettingsWindow: NSWindowController {
             [label("Appearance:"), appearance],
             [label("Other devices:"), serve],
             [NSGridCell.emptyContentView, served],
+            [NSGridCell.emptyContentView, code],
         ])
         self.grid = grid
         grid.cell(for: loginError)?.row?.isHidden = true
         grid.cell(for: denied)?.row?.isHidden = true
+        grid.cell(for: code)?.row?.isHidden = true
+        grid.cell(for: code)?.row?.rowAlignment = .none
+        grid.cell(for: code)?.row?.yPlacement = .top
         grid.rowSpacing = 10
         grid.columnSpacing = 8
         grid.rowAlignment = .firstBaseline
@@ -229,6 +235,22 @@ final class SettingsWindow: NSWindowController {
         case nil: served.stringValue = server?.port.map { "At http://localhost:\($0)" } ?? ""
         }
         show(served, server != nil)
+        var address: String?
+        if case .serving(let served) = server?.tailnet { address = served }
+        code.image = address.flatMap(Self.code(for:))
+        code.toolTip = "Point your phone's camera at it to open \(address ?? "")"
+        show(code, code.image != nil)
+    }
+
+    private static func code(for address: String) -> NSImage? {
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(address.utf8)
+        guard let output = filter.outputImage else { return nil }
+        let scaled = output.transformed(by: CGAffineTransform(scaleX: 8, y: 8))
+        let representation = NSCIImageRep(ciImage: scaled)
+        let image = NSImage(size: NSSize(width: scaled.extent.width / 3, height: scaled.extent.height / 3))
+        image.addRepresentation(representation)
+        return image
     }
     @objc func chooseAppearance() { Settings.appearance = appearance.titleOfSelectedItem ?? "System" }
 
@@ -259,6 +281,7 @@ final class SettingsWindow: NSWindowController {
             "loginError": .string(grid.cell(for: loginError)?.row?.isHidden == false ? loginError.stringValue : ""),
             "notificationsDenied": .bool(grid.cell(for: denied)?.row?.isHidden == false),
             "notificationsHint": .string(deniedHint.stringValue),
+            "codeShown": .bool(grid.cell(for: code)?.row?.isHidden == false),
             "screen": .string(window?.screen?.localizedName ?? ""),
             "shortcut": .string(KeyboardShortcuts.getShortcut(for: .freezeScreen)?.description ?? ""),
         ])
