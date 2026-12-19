@@ -642,12 +642,16 @@ final class BridgeRowView: NSTableRowView {
     let tray = SwipeTray()
     private var cellOrigin: CGFloat = 0
     private var swiping = false
-    private var wasSelected = false
+    private var selection: CALayer?
     var swipeOffset: CGFloat = 0 {
         didSet {
             let shown = min(abs(swipeOffset), bounds.width)
             tray.frame = NSRect(x: swipeOffset > 0 ? 0 : bounds.width - shown, y: 0, width: shown, height: bounds.height)
             cell?.setFrameOrigin(NSPoint(x: cellOrigin + swipeOffset, y: cell?.frame.minY ?? 0))
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            selection?.setAffineTransform(CGAffineTransform(translationX: swipeOffset, y: 0))
+            CATransaction.commit()
             needsDisplay = true
         }
     }
@@ -655,9 +659,8 @@ final class BridgeRowView: NSTableRowView {
     func beginSwipe() {
         guard !swiping else { return }
         swiping = true
-        wasSelected = isSelected
-        isSelected = false
         cellOrigin = cell?.frame.minX ?? 0
+        selection = subviews.first { $0 is NSVisualEffectView }?.layer
         tray.wantsLayer = true
         tray.layer?.masksToBounds = true
         if let cell { addSubview(tray, positioned: .below, relativeTo: cell) } else { addSubview(tray) }
@@ -665,7 +668,8 @@ final class BridgeRowView: NSTableRowView {
 
     func endSwipe() {
         swiping = false
-        isSelected = wasSelected
+        selection?.setAffineTransform(.identity)
+        selection = nil
         tray.removeFromSuperview()
         tray.set([], leading: false)
         needsDisplay = true
