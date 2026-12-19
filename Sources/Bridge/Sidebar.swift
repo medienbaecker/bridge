@@ -355,7 +355,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     func outlineView(_ outlineView: NSOutlineView, heightOfRowByItem item: Any) -> CGFloat {
         switch (item as? Node)?.kind {
         case .bridge(let entry): return subtitle(for: entry) == nil ? 30 : 44
-        case .header: return 28
+        case .header: return (item as? Node) === roots.first ? 24 : 28
         default: return 30
         }
     }
