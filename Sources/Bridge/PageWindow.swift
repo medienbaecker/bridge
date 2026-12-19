@@ -15,6 +15,7 @@ final class PageWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         window.toolbarStyle = .unified
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
+        window.collectionBehavior.insert(.moveToActiveSpace)
         window.minSize = NSSize(width: 480, height: 300)
         super.init(window: window)
         window.delegate = self

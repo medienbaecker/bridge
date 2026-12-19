@@ -58,6 +58,7 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
             backing: .buffered, defer: false)
         window.title = "Bridge"
         window.tabbingMode = .disallowed
+        window.collectionBehavior.insert(.moveToActiveSpace)
         window.titleVisibility = .hidden
         window.toolbarStyle = .unified
         window.titlebarSeparatorStyle = .none
