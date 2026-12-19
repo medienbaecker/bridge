@@ -645,8 +645,8 @@ final class BridgeRowView: NSTableRowView {
     private var selection: CALayer?
     var swipeOffset: CGFloat = 0 {
         didSet {
-            let shown = min(abs(swipeOffset), bounds.width)
-            tray.frame = NSRect(x: swipeOffset > 0 ? 0 : bounds.width - shown, y: 0, width: shown, height: bounds.height)
+            let shown = max(min(abs(swipeOffset), bounds.width) - 10, 0)
+            tray.frame = NSRect(x: swipeOffset > 0 ? 10 : bounds.width - 10 - shown, y: 0, width: shown, height: bounds.height)
             cell?.setFrameOrigin(NSPoint(x: cellOrigin + swipeOffset, y: cell?.frame.minY ?? 0))
             CATransaction.begin()
             CATransaction.setDisableActions(true)
@@ -663,6 +663,8 @@ final class BridgeRowView: NSTableRowView {
         selection = subviews.first { $0 is NSVisualEffectView }?.layer
         tray.wantsLayer = true
         tray.layer?.masksToBounds = true
+        tray.layer?.cornerRadius = 8
+        tray.layer?.cornerCurve = .continuous
         if let cell { addSubview(tray, positioned: .below, relativeTo: cell) } else { addSubview(tray) }
     }
 
