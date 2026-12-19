@@ -125,6 +125,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         server?.stop()
     }
 
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        let waiting = model.newestFirst().filter(model.waits)
+        guard !waiting.isEmpty else { return nil }
+        let menu = NSMenu()
+        for entry in waiting.prefix(12) {
+            let item = menu.addItem(withTitle: entry.title, action: #selector(openFromDock(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = entry.location
+        }
+        return menu
+    }
+
+    @objc func openFromDock(_ item: NSMenuItem) {
+        guard let location = item.representedObject as? String else { return }
+        window.showWindow(nil)
+        NSApp.activate()
+        _ = window.select(location)
+    }
+
     func announce(_ location: String) {
         let page = model.page(for: location)
         Task { @MainActor in
@@ -496,6 +515,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(openFromDock(_:)) { return true }
         switch item.representedObject as? String {
         case nil, "new", "point", "scope-waiting", "scope-all", "scope-earlier": return true
         case "crossed":
