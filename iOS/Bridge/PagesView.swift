@@ -131,6 +131,9 @@ struct Row: View {
                     .foregroundStyle(entry.crossed ? .secondary : .primary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
+                if entry.state == "unread" {
+                    Circle().fill(Self.colour(entry.agent)).frame(width: 8, height: 8)
+                }
                 Text(Self.ago(entry.presented))
                     .font(.subheadline)
                     .monospacedDigit()
@@ -146,13 +149,7 @@ struct Row: View {
                     .lineLimit(1)
             }
         }
-        .padding(.leading, 18)
-        .overlay(alignment: .topLeading) {
-            if entry.state == "unread" {
-                Circle().fill(Self.colour(entry.agent)).frame(width: 10, height: 10).offset(y: 6)
-            }
-        }
-        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] + 18 }
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         .accessibilityElement(children: .combine)
         .accessibilityValue(["unread": "unread", "sent": "sent"][entry.state] ?? "")
     }
