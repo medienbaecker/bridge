@@ -146,12 +146,13 @@ struct Row: View {
                     .lineLimit(1)
             }
         }
-        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+        .padding(.leading, 18)
         .overlay(alignment: .topLeading) {
             if entry.state == "unread" {
-                Circle().fill(Self.colour(entry.agent)).frame(width: 8, height: 8).offset(x: -14, y: 7)
+                Circle().fill(Self.colour(entry.agent)).frame(width: 10, height: 10).offset(y: 6)
             }
         }
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] + 18 }
         .accessibilityElement(children: .combine)
         .accessibilityValue(["unread": "unread", "sent": "sent"][entry.state] ?? "")
     }
