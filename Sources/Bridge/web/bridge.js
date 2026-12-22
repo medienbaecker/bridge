@@ -1576,14 +1576,14 @@ function __bridgeInit(options) {
       if (!el) continue;
       const spot = cursor.tapped ? people.spot(cursor) : people.led(trail, now);
       if (!spot && cursor.anchor && trail.x !== null && now - trail.lost < 300) { moving = true; continue; }
-      el.hidden = !spot;
-      if (!spot) { trail.x = null; continue; }
+      if (!spot) { el.hidden = true; trail.x = null; continue; }
       trail.lost = now;
       const label = el.querySelector('span'), before = el.dataset.off;
       const looking = cursor.touch && !cursor.tapped;
       const view = looking && [0, 1].map((side) => people.level(trail, now, side) ?? spot[1]).sort((a, b) => a - b);
       const mode = view ? (view[1] < 24 ? 'up' : view[0] > innerHeight - 24 ? 'down' : '') : people.edge(spot, before);
       if (looking && !mode) { el.hidden = true; trail.x = null; moving ||= trail.samples.length > 1; continue; }
+      el.hidden = false;
       const arriving = trail.x === null;
       const flip = !mode && spot[0] + 24 + label.offsetWidth > innerWidth - (el.hasAttribute('data-flip') ? 24 : 0);
       if (arriving || mode !== before || flip !== el.hasAttribute('data-flip') || !!cursor.touch !== el.hasAttribute('data-touch')) {
@@ -1734,6 +1734,7 @@ function __bridgeInit(options) {
   people.arrow = function (id) {
     const el = document.createElement('div');
     el.className = 'bridge-cursor';
+    el.hidden = true;
     el.innerHTML = '<i></i><span></span>';
     el.style.setProperty('--bridge-arrow', `url("${__BRIDGE_ARROW.url}")`);
     for (const side of ['width', 'height', 'x', 'y']) el.style.setProperty(`--bridge-arrow-${side}`, `${__BRIDGE_ARROW[side]}px`);

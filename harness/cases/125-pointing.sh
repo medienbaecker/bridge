@@ -122,8 +122,11 @@ check "   closed on the phone, the Mac stops too" "$(alone "@bridge return [__br
 join() { curl -sN "http://127.0.0.1:$BRIDGE_SERVE_PORT/events?page=$own&client=$1&device=$2" >/dev/null & proxies+=($!); settle 0.3; }
 touch() { curl -s -m 5 -X POST -H 'Content-Type: application/json' --data '{"type":"cursor","anchor":{"selector":"#top","tag":"h1","classes":[],"index":0,"text":"","x":0.5,"y":0.5,"size":[1000,40],"dx":0,"dy":0,"width":390},"selection":null,"touch":true,"tapped":false,"at":1}' "http://127.0.0.1:$BRIDGE_SERVE_PORT/message?page=$own&client=$1" >/dev/null; settle 0.4; }
 dots() { alone "@bridge return document.querySelectorAll('.bridge-cursor').length"; }
-join first pocket; touch first; join second pocket; touch second
-check "9 a phone that reloads while its old connection lingers shows once" "$(dots)" "1"
+alone "@bridge scrollTo(0, 0); window.__flash = []; new MutationObserver((records) => { for (const el of records.flatMap((r) => [...r.addedNodes])) if (el.classList?.contains('bridge-cursor')) setTimeout(() => __flash.push(getComputedStyle(el).display), 40); }).observe(document.documentElement, { childList: true, subtree: true }); return 1" >/dev/null
+join first pocket; touch first; settle 0.2
+check "9 a phone that joins on the same part doesn't flash up" "$(alone "@bridge return __flash.join()")" "none"
+join second pocket; touch second
+check "   one that reloads while its old connection lingers shows once" "$(dots)" "1"
 touch first; touch second
 check "   also when both copies are alive" "$(dots)" "1"
 join third tablet; touch third
