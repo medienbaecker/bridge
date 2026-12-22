@@ -268,6 +268,7 @@ code:is([data-quote], [data-quoted])::before { content: attr(data-quote) attr(da
 .bridge-said { padding: 10px 12px; font: 13px/1.45 -apple-system, system-ui, sans-serif; overflow-wrap: anywhere; }
 .bridge-said p { margin: 2px 0 0; }
 
+.bridge-corner { position: fixed; top: 0; left: 0; width: 0; height: 0; pointer-events: none; }
 .bridge-cursor { position: fixed; top: 0; left: 0; z-index: 2147483001; margin: calc(-1 * var(--bridge-arrow-y)) 0 0 calc(-1 * var(--bridge-arrow-x)); pointer-events: none; will-change: translate; transition: opacity 180ms, display 180ms allow-discrete; }
 .bridge-cursor[hidden] { display: none; opacity: 0; }
 .bridge-cursor[data-touch][hidden] i { opacity: 0; }

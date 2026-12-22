@@ -1565,10 +1565,19 @@ function __bridgeInit(options) {
     return y < inset ? 'up' : y > innerHeight - inset ? 'down' : x < inset ? 'left' : x > innerWidth - inset ? 'right' : '';
   };
 
+  people.origin = function () {
+    if (!people.corner) {
+      people.corner = document.createElement('div');
+      people.corner.className = 'bridge-corner';
+      root.appendChild(people.corner);
+    }
+    return people.corner.getBoundingClientRect().top;
+  };
+
   people.glide = function (now) {
     people.gliding = 0;
     const still = document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const tags = [];
+    const tags = [], shifted = people.origin();
     let moving = false;
     for (const [id, trail] of people.trails) {
       const el = people.els.get(id), cursor = people.cursors.get(id);
@@ -1623,7 +1632,7 @@ function __bridgeInit(options) {
       trail.scroll = null;
       trail.frame = now;
       trail.rest = spot;
-      el.style.translate = `${trail.x}px ${trail.y}px`;
+      el.style.translate = `${trail.x}px ${trail.y - shifted}px`;
       if (!mode && !cursor.touch) label.style.translate = `0 ${Math.min(0, innerHeight - (people.bar ? 76 : 12) - 16 - label.offsetHeight - trail.y)}px`;
       if (arriving) el.animate([{ opacity: 0, scale: 0.8 }, { opacity: 1, scale: 1 }], { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
     }
