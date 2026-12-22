@@ -62,6 +62,7 @@ enum Tailnet {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: cli)
         process.arguments = arguments
+        process.environment = ProcessInfo.processInfo.environment.merging(["TAILSCALE_BE_CLI": "1"]) { $1 }
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = arguments.contains("--json") ? FileHandle.nullDevice : pipe
