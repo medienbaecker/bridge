@@ -442,7 +442,7 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
             Self.styleShare(item, for: nil)
         case Self.send:
             item.toolTip = "Send your answer"
-            Self.styleSend(item, "Send")
+            Self.styleSend(item, "Send", in: window)
         default: return nil
         }
         return item
@@ -470,17 +470,21 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         state == "Sent" ? symbol("clock", "Sent") : symbol("paperplane", "Send")
     }
 
-    static func styleSend(_ item: NSToolbarItem, _ state: String) {
+    static func style(_ item: NSToolbarItem, prominent: Bool, in window: NSWindow?) {
+        item.style = prominent && window?.isMainWindow == true ? .prominent : .plain
+    }
+
+    static func styleSend(_ item: NSToolbarItem, _ state: String, enabled: Bool = true, in window: NSWindow?) {
         item.label = state
         item.title = state == "Sent" ? "Sent" : "Send"
         item.image = sendImage(state)
-        item.style = state == "Sent" ? .plain : .prominent
+        style(item, prominent: enabled && state != "Sent", in: window)
     }
 
     func validateToolbarItem(_ item: NSToolbarItem) -> Bool {
         switch item.itemIdentifier {
-        case Self.send: return Self.validateSend(item, for: shownPage)
-        case Self.point: Self.stylePoint(item, for: shownPage); return true
+        case Self.send: return Self.validateSend(item, for: shownPage, in: window)
+        case Self.point: Self.stylePoint(item, for: shownPage, in: window); return true
         case Self.share: Self.styleShare(item, for: shownPage); return shownPage?.canShare == true
         default: return true
         }
@@ -491,9 +495,9 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         page.togglePinning()
     }
 
-    static func stylePoint(_ item: NSToolbarItem, for page: Page?) {
+    static func stylePoint(_ item: NSToolbarItem, for page: Page?, in window: NSWindow?) {
         let on = page?.pinning == true
-        item.style = on ? .prominent : .plain
+        style(item, prominent: on, in: window)
         item.toolTip = page?.canPin == true ? (on ? "Stop pinning notes on this page" : "Pin notes on this page") : "Point at something on screen"
     }
 
@@ -548,10 +552,11 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         return true
     }
 
-    static func validateSend(_ item: NSToolbarItem, for page: Page?) -> Bool {
-        styleSend(item, page?.sendLabel ?? "Send")
+    static func validateSend(_ item: NSToolbarItem, for page: Page?, in window: NSWindow?) -> Bool {
+        let enabled = page.map(canSend) ?? false
+        styleSend(item, page?.sendLabel ?? "Send", enabled: enabled, in: window)
         item.toolTip = page.map { $0.isDraft ? "Pick the agent it goes to" : $0.sendToolTip } ?? "Send your answer"
-        return page.map(canSend) ?? false
+        return enabled
     }
 
     static func canSend(_ page: Page) -> Bool {
@@ -864,6 +869,9 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         windows[location]?.showWindow(nil)
         return true
     }
+
+    func windowDidBecomeMain(_ notification: Notification) { window?.toolbar?.validateVisibleItems() }
+    func windowDidResignMain(_ notification: Notification) { window?.toolbar?.validateVisibleItems() }
 
     func windowDidBecomeKey(_ notification: Notification) {
         if let loc = model.selected { model.markRead(loc) }

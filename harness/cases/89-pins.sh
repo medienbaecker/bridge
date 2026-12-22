@@ -10,7 +10,7 @@ repo
 (cd "$CASE_DIR/pages" && BRIDGE_SESSION="$agent" bridge section.html); wait_ready; settle 0.3
 js() { bridge --js "$page" "$1"; }
 pinning() { js "@bridge return [document.documentElement.hasAttribute('data-bridge-pinning'), getComputedStyle(document.body).cursor.startsWith('url(')].join()" | jq -r .; }
-point() { bridge --state | jq -r '.toolbar[] | select(.id == "point") | .prominent'; }
+point() { bridge --state | jq -r '.toolbar[] | select(.id == "point") | .toolTip == "Stop pinning notes on this page"'; }
 on() { js "@bridge const pin = document.querySelector('.bridge-pin[data-n=\"$1\"]'); const el = document.querySelector('$2'); if (!pin || !el) return 'missing'; const p = pin.getBoundingClientRect(), r = el.getBoundingClientRect(); const x = (p.left + p.right) / 2, y = p.bottom; return x >= r.left && x <= r.right && y >= r.top - 1 && y <= r.bottom + 1" | jq -r .; }
 open() { js "@bridge const n = document.querySelector('.bridge-composer:popover-open textarea'); return n ? n.value : 'closed'" | jq -r .; }
 press() { js "@bridge const pin = document.querySelector('.bridge-pin[data-n=\"$1\"]'); const r = pin.getBoundingClientRect(); const at = { bubbles: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0 }; pin.dispatchEvent(new PointerEvent('pointerdown', at)); pin.dispatchEvent(new PointerEvent('pointerup', at)); pin.click()" >/dev/null; settle 0.3; }

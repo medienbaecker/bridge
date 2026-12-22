@@ -54,6 +54,9 @@ final class PageWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         [.flexibleSpace, MainWindow.share, .space, MainWindow.point, .space, MainWindow.send]
     }
 
+    func windowDidBecomeMain(_ notification: Notification) { window?.toolbar?.validateVisibleItems() }
+    func windowDidResignMain(_ notification: Notification) { window?.toolbar?.validateVisibleItems() }
+
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         toolbarDefaultItemIdentifiers(toolbar)
     }
@@ -66,7 +69,7 @@ final class PageWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         switch id {
         case MainWindow.point: item.label = "Point"; item.image = MainWindow.symbol("mappin.and.ellipse", "Point")
         case MainWindow.share: item.label = "Share"; MainWindow.styleShare(item, for: page)
-        case MainWindow.send: MainWindow.styleSend(item, "Send")
+        case MainWindow.send: MainWindow.styleSend(item, "Send", in: window)
         default: return nil
         }
         return item
@@ -74,8 +77,8 @@ final class PageWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
 
     func validateToolbarItem(_ item: NSToolbarItem) -> Bool {
         switch item.itemIdentifier {
-        case MainWindow.send: return MainWindow.validateSend(item, for: page)
-        case MainWindow.point: MainWindow.stylePoint(item, for: page); return true
+        case MainWindow.send: return MainWindow.validateSend(item, for: page, in: window)
+        case MainWindow.point: MainWindow.stylePoint(item, for: page, in: window); return true
         case MainWindow.share: MainWindow.styleShare(item, for: page); return page.canShare
         default: return true
         }

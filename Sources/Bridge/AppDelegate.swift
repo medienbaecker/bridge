@@ -354,7 +354,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         out["contentShowsPage"] = .bool(window.content.shown != nil)
         out["quietRows"] = .array(model.shown().filter { model.isQuiet($0) }.map { .string($0.location) })
         out["toolbar"] = .array(window.toolbarItems.map {
-            .object(["id": .string($0.itemIdentifier.rawValue), "label": .string($0.label), "enabled": .bool($0.isEnabled), "hidden": .bool($0.isHidden), "prominent": .bool($0.style == .prominent),
+            .object(["id": .string($0.itemIdentifier.rawValue), "label": .string($0.label), "enabled": .bool($0.isEnabled), "hidden": .bool($0.isHidden), "prominent": .bool($0.style == .prominent), "toolTip": .string($0.toolTip ?? ""),
                      "symbol": .string($0.image?.accessibilityDescription ?? "")])
         })
         out["sidebar"] = .array(model.listing.projects.map { project in
