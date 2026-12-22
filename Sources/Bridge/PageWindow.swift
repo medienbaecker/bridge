@@ -48,10 +48,11 @@ final class PageWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         window?.title = page.title
         window?.subtitle = page.bannerText ?? ""
         window?.toolbar?.validateVisibleItems()
+        MainWindow.showPeople(of: page, in: window)
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.flexibleSpace, MainWindow.share, .space, MainWindow.point, .space, MainWindow.send]
+        [.flexibleSpace, MainWindow.people, .space, MainWindow.share, .space, MainWindow.point, .space, MainWindow.send]
     }
 
     func windowDidBecomeMain(_ notification: Notification) { window?.toolbar?.validateVisibleItems() }
@@ -62,6 +63,7 @@ final class PageWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
     }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+        if id == MainWindow.people { return MainWindow.peopleItem() }
         let item = NSToolbarItem(itemIdentifier: id)
         item.isBordered = true
         item.target = self

@@ -1242,9 +1242,9 @@ function __bridgeInit(options) {
 
   // ---- people: the others' picks, cursors and selections
 
-  const colours = ['#1c7ed6', '#e8590c', '#2f9e44', '#ae3ec9', '#0c8599', '#d6336c', '#a16207', '#5c7cfa'];
-  const colourOf = (index) => colours[index % colours.length];
-  const people = { list: [], cursors: new Map(), trails: new Map(), known: new Map(), gliding: 0, els: new Map(), together: false, anchor: null, view: null, selection: null, at: null, selecting: false, seen: null, last: '', fresh: [], mouse: null, slow: true, resting: false, rest: 0, sampled: 0, sampling: 0, flying: 0, busy: false, waiting: false, following: null, names: [], touch: matchMedia('(pointer: coarse)').matches, tapped: false, down: null, looking: 0 };
+  const colourOf = (index) => __BRIDGE_COLOURS[index % __BRIDGE_COLOURS.length];
+  const initial = (name) => [...name][0].toUpperCase();
+  const people = { list: [], here: [], cursors: new Map(), trails: new Map(), known: new Map(), gliding: 0, els: new Map(), together: false, anchor: null, view: null, selection: null, at: null, selecting: false, seen: null, last: '', fresh: [], mouse: null, slow: true, resting: false, rest: 0, sampled: 0, sampling: 0, flying: 0, busy: false, waiting: false, following: null, names: [], touch: matchMedia('(pointer: coarse)').matches, tapped: false, down: null, looking: 0 };
   const highlights = new CSSStyleSheet();
 
   people.set = function (list) {
@@ -1255,7 +1255,10 @@ function __bridgeInit(options) {
     people.bar?.update();
   };
 
-  people.meet = function (together) {
+  people.meet = function (together, here) {
+    people.here = here;
+    people.bar?.update();
+    root.dispatchEvent(new Event('bridge:here'));
     const started = together && !people.together;
     if (started && !document.adoptedStyleSheets.includes(highlights)) document.adoptedStyleSheets = [...document.adoptedStyleSheets, highlights];
     people.together = together;
@@ -1280,16 +1283,16 @@ function __bridgeInit(options) {
         const card = controls.find((el) => el.dataset.value !== undefined && el.dataset.value === String(value)) || radio?.parentElement;
         const pick = document.createElement('span');
         pick.className = 'bridge-pick';
+        pick.dataset.name = person.name;
+        pick.dataset.initial = initial(person.name);
         pick.setAttribute('role', 'img');
         pick.setAttribute('aria-label', `${person.name} picked this`);
         pick.style.setProperty('--bridge-person', colourOf(person.colour));
         if (card) {
-          pick.dataset.name = person.name;
           card.appendChild(pick);
           continue;
         }
         pick.classList.add('bridge-pick-value');
-        pick.dataset.name = person.name;
         pick.dataset.value = `${[value].flat().map((v) => (typeof v === 'object' ? JSON.stringify(v) : v)).join(', ')}`;
         controls.at(-1).insertAdjacentElement('afterend', pick);
       }
@@ -1709,6 +1712,14 @@ function __bridgeInit(options) {
     scrollBy({ left: spot[0] < 0 || spot[0] > innerWidth ? spot[0] - innerWidth / 2 : 0, top: spot[1] - innerHeight / 2, behavior });
   };
 
+  people.visit = function (devices) {
+    const cursor = [...people.cursors.values()].filter((one) => devices.includes(one.id)).sort((a, b) => b.at - a.at)[0];
+    if (!cursor) return;
+    people.following = cursor.id;
+    people.place();
+    people.follow(cursor);
+  };
+
   people.paint = function () {
     for (const name of people.names) CSS.highlights.delete(name);
     people.names = [];
@@ -1747,7 +1758,7 @@ function __bridgeInit(options) {
     el.innerHTML = '<i></i><span></span>';
     el.style.setProperty('--bridge-arrow', `url("${__BRIDGE_ARROW.url}")`);
     for (const side of ['width', 'height', 'x', 'y']) el.style.setProperty(`--bridge-arrow-${side}`, `${__BRIDGE_ARROW[side]}px`);
-    el.addEventListener('click', () => { people.following = id; people.place(); people.follow(people.cursors.get(id)); });
+    el.addEventListener('click', () => people.visit([id]));
     root.appendChild(el);
     people.els.set(id, el);
     return el;
@@ -1762,6 +1773,17 @@ function __bridgeInit(options) {
     people.bar.innerHTML = '<button data-act="comment">Comment</button><button data-act="send">Send</button>';
     const [comment, sending] = people.bar.children;
     people.bar.update = () => {
+      for (const face of people.bar.querySelectorAll('.bridge-face')) face.remove();
+      comment.before(...people.here.map((person) => {
+        const face = document.createElement('button');
+        face.className = 'bridge-face';
+        face.textContent = initial(person.name);
+        face.title = person.name;
+        face.setAttribute('aria-label', `Go to ${person.name}`);
+        face.style.setProperty('--bridge-person', colourOf(person.colour));
+        face.addEventListener('click', () => people.visit(person.devices));
+        return face;
+      }));
       comment.setAttribute('aria-pressed', pins.mode.pinning);
       sending.textContent = state.status === 'sent' ? 'Sent' : 'Send';
       sending.disabled = state.status === 'sent' || state.readOnly;
@@ -2198,7 +2220,9 @@ function __bridgeInit(options) {
     wheel: (x, y, dx, dy) => freeze.wheel(x, y, dx, dy),
     leave: () => freeze.leave(),
     point: (cursor) => people.point(cursor),
-    meet: (together) => people.meet(together),
+    meet: (together, here) => people.meet(together, here),
+    visit: (devices) => people.visit(devices),
+    here: () => people.here.map((person) => ({ ...person, initial: initial(person.name), colour: colourOf(person.colour) })),
     replay: (list) => acts.replay(list),
     following: () => people.following,
     together: () => people.together,

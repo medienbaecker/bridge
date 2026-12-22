@@ -43,7 +43,10 @@ pointer 2 row40; settle 0.8
 check "   and follows from then on" "$(arrows | grep -o 'Mika:here')" "Mika:here"
 js "dispatchEvent(new WheelEvent('wheel', { deltaY: 10 })); return 1" >/dev/null
 check "   until you scroll yourself" "$(js "@bridge return __bridge.following()")" "null"
-js "scrollTo(0, 0); return 1" >/dev/null
+js "scrollTo(0, 0); return 1" >/dev/null; settle 0.5
+js "@bridge __bridge.visit(__bridge.here().find((person) => person.name === 'Mika').devices); return 1" >/dev/null; settle 1
+check "   clicking someone's avatar goes there too" "$(arrows | grep -o 'Mika:here')" "Mika:here"
+js "dispatchEvent(new WheelEvent('wheel', { deltaY: 10 })); scrollTo(0, 0); return 1" >/dev/null
 pointer 1 gone aside
 settle 0.5
 check "3 pointing at something this page lacks hides the arrow" "$(arrows | grep -o 'Yoshie:[a-z]*')" "Yoshie:hidden"
@@ -53,7 +56,7 @@ post 1 '{"type":"record","key":"radius","value":17}'
 post 1 "{\"type\":\"record\",\"key\":\"words\",\"value\":\"$(printf 'Geschwindigkeitsbegrenzung %.0s' $(seq 20))\"}"
 js "document.querySelector('#a').click(); return 1" >/dev/null; settle 0.5
 check "4 two people on one option both show" "$(js "return [...document.querySelectorAll('#a > .bridge-pick')].map((p) => p.dataset.name).sort().join(' ')")" "Mika Yoshie"
-check "   their tags don't cover each other" "$(js "const [a, b] = [...document.querySelectorAll('#a > .bridge-pick')].map((p) => { const tag = getComputedStyle(p, '::after'), top = p.getBoundingClientRect().top + parseFloat(tag.top); return { top, bottom: top + parseFloat(tag.height) }; }); return a.bottom <= b.top || b.bottom <= a.top")" "true"
+check "   their tags don't cover each other" "$(js "const [a, b] = [...document.querySelectorAll('#a > .bridge-pick')].map((p) => { const tag = getComputedStyle(p, '::after'), left = p.getBoundingClientRect().right - parseFloat(tag.right) - 18; return { left, right: left + 18 }; }); return a.right <= b.left || b.right <= a.left")" "true"
 check "   a slider and a text show their value" "$(js "return [...document.querySelectorAll('.bridge-pick-value')].map((p) => p.dataset.name + ' ' + p.dataset.value.slice(0, 12)).join(' | ')")" "Yoshie 17 | Yoshie Geschwindigk"
 check "   and nothing runs wider than the page" "$(js "return document.documentElement.scrollWidth <= innerWidth")" "true"
 check "   the option's own words stay its own" "$(js "return document.querySelector('#a').textContent.trim()")" "Donaudampfschifffahrtsgesellschaft"

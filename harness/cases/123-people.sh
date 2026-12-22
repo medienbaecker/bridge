@@ -27,6 +27,10 @@ check "   without selecting it for the owner" "$(js "return document.querySelect
 js "document.querySelector('[data-value=list]').click(); return 1" >/dev/null; settle 0.5
 check "2 the owner's pick shows on the visitor's page" "$(ask "() => document.querySelector('[data-value=list] > .bridge-pick').dataset.name")" "Thomas"
 check "   and leaves the visitor's own standing" "$(ask "() => document.querySelector('[data-value=grid]').hasAttribute('data-selected')")" "true"
+face() { visitor eval "() => [...document.querySelectorAll('.bridge-face')].map((face) => face.textContent + ' ' + face.title).join()" 2>/dev/null | sed -n '/### Result/{n;p;}' | jq -r .; }
+check "   the toolbar shows who is here" "$(bridge --state | jq -c '.people')" '["Yoshie"]'
+check "   and the visitor's bar the owner" "$(face)" "T Thomas"
+check "   a pick carries only the initial" "$(js "return getComputedStyle(document.querySelector('[data-value=grid] > .bridge-pick'), '::after').content")" '"Y"'
 snap picks "Both picks, on the owner's page"
 visitor screenshot --filename="$CASE_DIR/shots/visitor-picks.png" >/dev/null 2>&1
 
@@ -66,5 +70,6 @@ bridge --shot "$CASE_DIR/shots/owner-window.png" >/dev/null 2>&1
 
 visitor close >/dev/null 2>&1; settle 0.8
 check "6 when the visitor leaves, the cursor goes" "$(at)" "none"
+check "   and the avatar" "$(bridge --state | jq -c '.people')" '[]'
 check "   but the pick stays" "$(js "return document.querySelectorAll('.bridge-pick').length")" "1"
 finish

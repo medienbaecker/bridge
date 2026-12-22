@@ -9,7 +9,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
         let web = Bundle.module.url(forResource: "web", withExtension: nil)!
         func read(_ name: String) -> String { (try? String(contentsOf: web.appendingPathComponent(name), encoding: .utf8)) ?? "" }
         let css = ["page": read("page.css"), "ui": read("ui.css")]
-        return "const __BRIDGE_CSS = \(JSON.string(css, pretty: false));\nconst __BRIDGE_ARROW = \(JSON.string(arrow, pretty: false));\n" + read("idiomorph.js") + "\n" + read("marked.js") + "\n" + read("prism.js") + "\n" + read("diff.js") + "\n" + read("bridge.js")
+        return "const __BRIDGE_CSS = \(JSON.string(css, pretty: false));\nconst __BRIDGE_ARROW = \(JSON.string(arrow, pretty: false));\nconst __BRIDGE_COLOURS = \(JSON.string(JSONValue.array(Face.colours.map { .string(String(format: "#%06x", $0)) }), pretty: false));\n" + read("idiomorph.js") + "\n" + read("marked.js") + "\n" + read("prism.js") + "\n" + read("diff.js") + "\n" + read("bridge.js")
     }()
     static let arrow: [String: JSONValue] = {
         let cursor = NSCursor.arrow
@@ -595,7 +595,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
     func answered(by visitor: Visitor, _ type: String, _ body: [String: Any], _ replyHandler: @escaping @MainActor (Any?, String?) -> Void) -> Bool {
         var person = sidecar.people[visitor.login] ?? Person(name: visitor.name, colour: (sidecar.people.values.map(\.colour).max() ?? 0) + 1)
         person.name = visitor.name
-        if sidecar.people[visitor.login] == nil { keep(person, of: visitor) }
+        if sidecar.people[visitor.login] == nil { keep(person, of: visitor); model.webServer?.meet(on: location) }
         let mine = sidecar.comments.first { $0.id == body["id"] as? String && $0.person == visitor.login } != nil
         switch type {
         case "record":

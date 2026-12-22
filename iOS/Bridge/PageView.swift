@@ -31,6 +31,24 @@ struct PageView: View {
     }
 
     @ToolbarContentBuilder private var bar: some ToolbarContent {
+        if !page.here.isEmpty {
+            ToolbarItem(placement: .topBarTrailing) {
+                HStack(spacing: 4) {
+                    ForEach(page.here) { person in
+                        Button { page.visit(person) } label: {
+                            Text(person.initial)
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 28, height: 28)
+                                .background(person.colour, in: .circle)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Go to \(person.name)")
+                    }
+                }
+            }
+            .sharedBackgroundVisibility(.hidden)
+        }
         ToolbarItem(placement: .bottomBar) {
             Button("Pin Notes", systemImage: page.pinning ? "pin.fill" : "pin", action: pin)
                 .tint(page.pinning ? Color.accentColor : Color.primary)
@@ -104,6 +122,23 @@ private struct Web: UIViewRepresentable {
 @Observable final class Page: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
     enum Reach { case ready, asleep, closed, gone }
 
+    struct Person: Equatable, Identifiable {
+        let name: String
+        let initial: String
+        let colour: Color
+        let devices: [String]
+        var id: [String] { devices }
+
+        init?(_ body: [String: Any]) {
+            guard let name = body["name"] as? String, let initial = body["initial"] as? String, let devices = body["devices"] as? [String],
+                  let hex = body["colour"] as? String, let colour = Int(hex.dropFirst(), radix: 16) else { return nil }
+            self.name = name
+            self.initial = initial
+            self.devices = devices
+            self.colour = Color(red: Double(colour >> 16) / 255, green: Double(colour >> 8 & 0xff) / 255, blue: Double(colour & 0xff) / 255)
+        }
+    }
+
     struct Draft: Equatable, Identifiable {
         let id: String
         let text: String
@@ -122,6 +157,7 @@ private struct Web: UIViewRepresentable {
     var live = false
     var notes = 0
     var banner = ""
+    var here: [Person] = []
     var reach = Reach.ready
     var draft: Draft?
     @ObservationIgnored var leave: () -> Void = {}
@@ -149,6 +185,10 @@ private struct Web: UIViewRepresentable {
 
     func call(_ script: String) {
         view.evaluateJavaScript(script, completionHandler: nil)
+    }
+
+    func visit(_ person: Person) {
+        view.callAsyncJavaScript("__bridge.visit(devices)", arguments: ["devices": person.devices], in: nil, in: .page)
     }
 
     func finish(_ id: String, _ action: String, _ text: String) {
@@ -191,7 +231,10 @@ private struct Web: UIViewRepresentable {
             readOnly = body["readOnly"] as? Bool ?? false
             live = !readOnly
             notes = body["notes"] as? Int ?? 0
-            withAnimation { banner = body["banner"] as? String ?? "" }
+            withAnimation {
+                banner = body["banner"] as? String ?? ""
+                here = (body["here"] as? [[String: Any]] ?? []).compactMap(Person.init)
+            }
         case "compose":
             draft = Draft(id: body["id"] as? String ?? "", text: body["text"] as? String ?? "", saved: body["saved"] as? Bool ?? false,
                           lost: body["lost"] as? Bool ?? false, top: body["top"] as? CGFloat ?? 0, bottom: body["bottom"] as? CGFloat ?? 0)

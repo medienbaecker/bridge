@@ -50,8 +50,10 @@
     readOnly: root.hasAttribute('data-bridge-readonly'),
     notes: root.querySelectorAll(':scope > .bridge-pin:not([data-id^="new-"])').length,
     banner: banner || '',
+    here: globalThis.__bridge?.here() || [],
   });
   globalThis.__bridgePhone.show = (text) => { banner = text; report(); };
   new MutationObserver(report).observe(root, { attributeFilter: ['data-bridge-pinning', 'data-bridge-status', 'data-bridge-readonly'], childList: true });
+  root.addEventListener('bridge:here', report);
   report();
 })();

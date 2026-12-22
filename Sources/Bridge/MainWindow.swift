@@ -47,6 +47,7 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
     static let point = NSToolbarItem.Identifier("point")
     static let send = NSToolbarItem.Identifier("send")
     static let share = NSToolbarItem.Identifier("share")
+    static let people = NSToolbarItem.Identifier("people")
     static let search = NSToolbarItem.Identifier("search")
 
     init(model: Model) {
@@ -388,6 +389,7 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         for w in windows.values { w.refresh() }
         content.showBanner(away == nil ? page?.bannerText : nil)
         window?.toolbar?.validateVisibleItems()
+        Self.showPeople(of: shownPage, in: window)
         window?.title = page?.title ?? "Bridge"
         docTitleView.show(page?.title ?? "")
     }
@@ -398,7 +400,7 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         // AppKit puts the window title after the sidebar separator, over the list, and
         // handing that identifier to the second divider hangs the toolbar. So the
         // window's title is hidden and the toolbar carries its own two titles.
-        [.toggleSidebar, .sidebarTrackingSeparator, Self.search, Self.newBridge, Self.docTitle, .flexibleSpace, Self.share, .space, Self.point, .space, Self.send]
+        [.toggleSidebar, .sidebarTrackingSeparator, Self.search, Self.newBridge, Self.docTitle, .flexibleSpace, Self.people, .space, Self.share, .space, Self.point, .space, Self.send]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -426,6 +428,7 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
             item.label = "Document"
             return item
         }
+        if id == Self.people { return Self.peopleItem() }
         let item = NSToolbarItem(itemIdentifier: id)
         item.isBordered = true
         item.target = self
@@ -499,6 +502,21 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         let on = page?.pinning == true
         style(item, prominent: on, in: window)
         item.toolTip = page?.canPin == true ? (on ? "Stop pinning notes on this page" : "Pin notes on this page") : "Point at something on screen"
+    }
+
+    static func peopleItem() -> NSToolbarItem {
+        let item = NSToolbarItem(itemIdentifier: people)
+        item.label = "People"
+        item.view = Faces()
+        item.isBordered = false
+        item.isHidden = true
+        return item
+    }
+
+    static func showPeople(of page: Page?, in window: NSWindow?) {
+        guard let item = window?.toolbar?.items.first(where: { $0.itemIdentifier == people }), let faces = item.view as? Faces else { return }
+        faces.show(page.flatMap { $0.model.webServer?.present(on: $0, for: nil) } ?? [], on: page)
+        item.isHidden = faces.people.isEmpty
     }
 
     static let pasteboard = Env.test ? NSPasteboard(name: .init("com.medienbaecker.bridge.test")) : .general

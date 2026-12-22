@@ -144,8 +144,28 @@ final class WebServer {
         guard let page = model.pages[location] else { return }
         let here = streams.filter { $0.page == location }
         let onMac = page.webView.window != nil
-        if page.ready { page.call("__bridge.meet(together)", ["together": !here.isEmpty]) }
-        for stream in here { send("__bridge.meet(together)", ["together": onMac || Set(here.map { $0.device ?? $0.client }).count > 1], to: [stream]) }
+        if page.ready { page.call("__bridge.meet(together, here)", ["together": !here.isEmpty, "here": present(on: page, for: nil).map(\.json)]) }
+        for stream in here {
+            send("__bridge.meet(together, here)", ["together": onMac || Set(here.map { $0.device ?? $0.client }).count > 1,
+                                                   "here": present(on: page, for: stream.visitor).map(\.json)], to: [stream])
+        }
+    }
+
+    struct Present: Equatable {
+        let name: String
+        let colour: Int
+        let devices: [String]
+
+        var json: [String: Any] { ["name": name, "colour": colour, "devices": devices] }
+    }
+
+    func present(on page: Page, for viewer: Visitor?) -> [Present] {
+        let here = Dictionary(grouping: streams.filter { $0.page == page.location && $0.visitor?.login != viewer?.login }) { $0.visitor?.login }
+            .mapValues { Array(Set($0.map { $0.device ?? $0.client })).sorted() }
+        var present = page.sidecar.people.compactMap { login, person in here[login].map { Present(name: person.name, colour: person.colour, devices: $0) } }.sorted { $0.colour < $1.colour }
+        let owner = (page.webView.window != nil ? [""] : []) + (here[nil] ?? [])
+        if viewer != nil, !owner.isEmpty { present.insert(Present(name: Settings.ownerName, colour: 0, devices: owner), at: 0) }
+        return present
     }
 
     func device(of client: String?) -> String? {
@@ -298,6 +318,7 @@ final class WebServer {
         streams.append(Stream(page: location, client: client, device: device, visitor: visitor, connection: connection))
         meet(on: location)
         if served(location) { model.page(for: location).showBanner() }
+        model.onChange()
         watch(connection)
     }
 
@@ -323,6 +344,7 @@ final class WebServer {
         let device = stream.device ?? stream.client
         if !streams.contains(where: { $0.page == stream.page && ($0.device ?? $0.client) == device }) { page.point(["id": device, "gone": true], except: stream.client) }
         meet(on: stream.page)
+        model.onChange()
     }
 
     private func message(_ request: Request, _ connection: NWConnection, _ visitor: Visitor?) {
