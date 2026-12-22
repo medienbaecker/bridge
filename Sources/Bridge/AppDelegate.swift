@@ -270,6 +270,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         out["settings"] = settingsWindow.state()
         out["freezePanels"] = .number(Double(NSApp.windows.filter { $0 is FreezePanel && $0.isVisible }.count))
         if let freeze = Freeze.current {
+            out["freezeLevel"] = .number(Double(freeze.panel.level.rawValue))
             let shown = freeze.glass.frame
             let glass: JSONValue = freeze.glass.isHidden ? .null : .array([shown.minX, freeze.screen.frame.height - shown.maxY, shown.width, shown.height].map { .number(Double($0)) })
             out["freeze"] = .object(["notes": .array(freeze.notes.map { .object(["text": .string($0.text), "target": .string($0.target), "anchor": $0.anchor]) }),

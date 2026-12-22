@@ -50,6 +50,7 @@ final class Freeze: NSObject {
     let windows: [[String: Any]]
     let page: Page
     let panel: FreezePanel
+    let frozen = NSView()
     let backdrop = NSView()
     let overlay = FreezeView()
     let glass = NSGlassEffectView()
@@ -96,7 +97,11 @@ final class Freeze: NSObject {
         backdrop.frame = content.bounds
         backdrop.wantsLayer = true
         backdrop.layer?.contentsGravity = .resize
-        content.addSubview(backdrop)
+        frozen.frame = content.bounds
+        frozen.clipsToBounds = true
+        frozen.autoresizesSubviews = false
+        frozen.addSubview(backdrop)
+        content.addSubview(frozen)
         overlay.freeze = self
         overlay.frame = content.bounds
         content.addSubview(overlay)
@@ -386,10 +391,28 @@ final class Freeze: NSObject {
         return "rgb(\(Int(rgb.redComponent * 255)) \(Int(rgb.greenComponent * 255)) \(Int(rgb.blueComponent * 255)))"
     }
 
+    static let belowMenuBar = NSWindow.Level(NSWindow.Level.mainMenu.rawValue - 1)
+
     func showGlass(_ rect: CGRect?) {
+        let level = rect.map(covered) ?? true ? NSWindow.Level.screenSaver : Self.belowMenuBar
+        if panel.level != level {
+            panel.level = level
+            let menuBar = level == Self.belowMenuBar ? screen.frame.maxY - screen.visibleFrame.maxY : 0
+            frozen.frame.size.height = screen.frame.height - menuBar
+        }
         guard let rect else { glass.isHidden = true; return }
         glass.frame = CGRect(x: rect.minX, y: screen.frame.height - rect.maxY, width: rect.width, height: rect.height)
         glass.isHidden = false
+    }
+
+    func covered(_ note: CGRect) -> Bool {
+        let displays = Self.displays()
+        return windows.contains {
+            let layer = $0[kCGWindowLayer as String] as? Int ?? 0, frame = Self.frame(of: $0)
+            return layer > Self.belowMenuBar.rawValue && ($0[kCGWindowAlpha as String] as? Double ?? 1) > 0
+                && !WindowRules.overlay(layer: layer, frame: frame, displays: displays)
+                && local(frame).intersects(note) && !Self.gone($0)
+        }
     }
 
     func hover(_ point: CGPoint) {

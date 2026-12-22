@@ -46,7 +46,10 @@ corner=$(printf '%s' "$centre" | awk '{ print $1 - 60, $2 - 60 }')
 listed() { jq '.bridges | length' "$XDG_STATE_HOME/bridge-dev/list.json"; }
 before=$(listed)
 aside=$(printf '%s' "$centre" | awk '{ print $1 + 200, $2 }')
-bridge --do freeze-mark "$aside" >/dev/null; settle 0.3; bridge --do freeze-note "Sit amet" >/dev/null; settle 0.5
+level() { bridge --state | jq '.freezeLevel'; }
+pointing=$(level)
+bridge --do freeze-mark "$aside" >/dev/null; settle 0.3; typing=$(level); bridge --do freeze-note "Sit amet" >/dev/null; settle 0.5
+check "while a note is typed the frozen screen sits below the menu bar and dictation overlays, otherwise above everything" "$pointing $typing $(level)" "1000 23 1000"
 leave
 check "Esc makes nothing" "$(listed)" "$before"
 check_json "and leaves no pin behind for the next time" "$(on_screen "return document.querySelectorAll('.bridge-pin').length")" '.' "0"
