@@ -11,6 +11,11 @@ enum Notify {
         post(entry, body: "Bridge from \(entry.projectName)", sound: Settings.arrivalSound, offers: offers)
     }
 
+    static func shared(_ entry: BridgeEntry?) {
+        guard let entry, let person = entry.person else { return }
+        post(entry, body: "Shared by \(person)", sound: Settings.arrivalSound)
+    }
+
     static let answerPrefix = "answer:"
     nonisolated(unsafe) static var categories: [String: UNNotificationCategory] = [:]
 

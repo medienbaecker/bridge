@@ -70,6 +70,18 @@ version; a rewrite that adds or drops a
 for a key is not detected: the key stays a question until the sidecar is
 removed.
 
+## The same page on several screens
+
+What someone does on a page (clicks, typing, sliders, drags, keys, scrolling
+inside a box) is repeated on every device that has it open: the user's phone,
+and the people a page is shared with. Nothing to add. It works because every
+copy runs the same script on the same actions, so keep the script predictable:
+
+- Build the page from its data and the user's actions, never from
+  `Math.random()`, the time, or the window's width. Use CSS for narrow screens.
+- Repeated actions never record an answer for somebody else.
+- Playing media, embedded sites and password or file fields are not repeated.
+
 ## Shapes
 
 ### Decision

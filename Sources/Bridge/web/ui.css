@@ -12,7 +12,7 @@ html:is([data-bridge-freeze], [data-bridge-pinning]) :is(.bridge-composer, .brid
   margin: -26.56px 0 0 -11px;
   border-radius: 50% 50% 50% 0;
   transform: rotate(-45deg);
-  background: AccentColor;
+  background: var(--bridge-person, AccentColor);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16), 0 0 0 2px Canvas;
   z-index: 2147483000;
   border: 0;
@@ -256,3 +256,44 @@ code:is([data-quote], [data-quoted])::before { content: attr(data-quote) attr(da
 .bridge-agents b { font-weight: 600; }
 .bridge-agents small { color: rgb(255 255 255 / 0.7); }
 .bridge-agents .bridge-agents-draft { padding: 0 12px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.4); }
+
+.bridge-pick { position: absolute; top: -9px; right: 10px; margin: 0; padding: 0 7px; border-radius: 9px; background: var(--bridge-person); color: white; font: 600 11px/18px -apple-system, system-ui, sans-serif; pointer-events: none; }
+.bridge-pick::after { content: attr(data-name); }
+:has(> .bridge-pick:not(.bridge-pick-value)) { position: relative; }
+.bridge-pick + .bridge-pick:not(.bridge-pick-value) { top: 12px; }
+.bridge-pick + .bridge-pick + .bridge-pick:not(.bridge-pick-value) { top: 33px; }
+.bridge-pick-value { position: static; display: table; max-width: 100%; margin-top: 6px; padding: 3px 9px; background: color-mix(in srgb, var(--bridge-person) 13%, Canvas); color: CanvasText; font: 12px/18px -apple-system, system-ui, sans-serif; overflow-wrap: anywhere; }
+.bridge-pick-value::before { content: attr(data-name); margin-right: 6px; color: color-mix(in srgb, var(--bridge-person) 75%, CanvasText); font-weight: 600; }
+.bridge-pick-value::after { content: attr(data-value); }
+.bridge-said { padding: 10px 12px; font: 13px/1.45 -apple-system, system-ui, sans-serif; overflow-wrap: anywhere; }
+.bridge-said p { margin: 2px 0 0; }
+
+.bridge-cursor { position: fixed; top: 0; left: 0; z-index: 2147483001; margin: calc(-1 * var(--bridge-arrow-y)) 0 0 calc(-1 * var(--bridge-arrow-x)); pointer-events: none; will-change: translate; }
+.bridge-cursor[hidden] { display: none; }
+.bridge-cursor i { display: block; position: relative; width: var(--bridge-arrow-width); height: var(--bridge-arrow-height); }
+.bridge-cursor i::before, .bridge-cursor i::after { content: ""; position: absolute; inset: 0; mask: var(--bridge-arrow) 0 0 / 100% 100% no-repeat; }
+.bridge-cursor i::before { background: var(--bridge-person); }
+.bridge-cursor i::after { background: white; mask-mode: luminance; }
+.bridge-cursor span { position: absolute; left: calc(var(--bridge-arrow-x) + 11px); top: calc(var(--bridge-arrow-y) + 16px); padding: 1px 8px; border-radius: 10px; background: var(--bridge-person); color: white; font: 600 12px/18px -apple-system, system-ui, sans-serif; white-space: nowrap; }
+.bridge-cursor[data-flip] span { left: auto; right: calc(var(--bridge-arrow-width) - var(--bridge-arrow-x) + 4px); }
+.bridge-cursor[data-touch] { margin: 0; }
+.bridge-cursor[data-touch] i { width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; background: color-mix(in srgb, var(--bridge-person) 45%, transparent); box-shadow: inset 0 0 0 2px var(--bridge-person), 0 0 0 1.5px rgb(255 255 255 / 0.8); }
+.bridge-cursor[data-touch] i::before { content: none; }
+.bridge-cursor[data-touch] i::after { mask: none; border-radius: 50%; background: none; box-shadow: 0 0 0 2px var(--bridge-person); opacity: 0; }
+.bridge-cursor[data-touch] span { left: 18px; top: -10px; }
+.bridge-cursor[data-touch][data-flip] span { left: auto; right: 18px; }
+.bridge-cursor:not([data-off=""]) { margin: 0; pointer-events: auto; cursor: pointer; }
+.bridge-cursor:not([data-off=""]) i { display: none; }
+.bridge-cursor:not([data-off=""]) span { position: static; display: block; box-shadow: 0 2px 6px rgb(0 0 0 / 0.25); }
+.bridge-cursor[data-off="beside"] i { display: block; width: 5px; margin: 0; border-radius: 3px; background: var(--bridge-person); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.6); opacity: 0.45; transition: opacity 250ms; }
+.bridge-cursor[data-off="beside"] i::after { content: none; }
+.bridge-cursor[data-off="beside"] span { position: absolute; left: auto; right: 12px; top: calc(50% + 24px * var(--bridge-row)); translate: 0 -50%; opacity: 0; transition: opacity 250ms; }
+.bridge-cursor[data-off="beside"]:is([data-moving], [data-following], :hover) :is(i, span) { opacity: 1; }
+.bridge-cursor[data-off="up"] span::before { content: "↑ "; }
+.bridge-cursor[data-off="down"] span::before { content: "↓ "; }
+.bridge-cursor[data-off="left"] span::before { content: "← "; }
+.bridge-cursor[data-off="right"] span::before { content: "→ "; }
+
+.bridge-visitor { position: fixed; right: 16px; bottom: 16px; z-index: 2147483002; display: flex; gap: 6px; padding: 6px; border-radius: 12px; background: Canvas; box-shadow: 0 0 0 1px var(--bridge-line), 0 4px 16px rgb(0 0 0 / 0.18); }
+.bridge-visitor button { margin: 0; }
+.bridge-visitor button[aria-pressed="true"], .bridge-visitor button[data-act="send"]:not(:disabled) { background: AccentColor; color: white; }

@@ -27,6 +27,19 @@ enum Tailnet {
         return .serving(address)
     }
 
+    @concurrent static func owner() async -> String? {
+        guard let status = json(run(["status", "--json"]).output), let id = (status["Self"] as? [String: Any])?["UserID"] as? NSNumber else { return nil }
+        return ((status["User"] as? [String: Any])?[id.stringValue] as? [String: Any])?["LoginName"] as? String
+    }
+
+    @concurrent static func others() async -> [String]? {
+        guard let status = json(run(["status", "--json"]).output), let me = (status["Self"] as? [String: Any])?["UserID"] as? NSNumber else { return nil }
+        return (status["Peer"] as? [String: [String: Any]] ?? [:]).values.compactMap { peer in
+            guard peer["OS"] as? String == "macOS", peer["Online"] as? Bool == true, peer["UserID"] as? NSNumber != me, let name = peer["DNSName"] as? String else { return nil }
+            return "https://" + name.trimmingCharacters(in: CharacterSet(charactersIn: ".")) + ":\(https)"
+        }
+    }
+
     @concurrent static func stop(_ port: UInt16) async {
         guard cli != nil, proxy() == target(port) else { return }
         _ = run(["serve", "--https=\(https)", "off"])
@@ -51,7 +64,7 @@ enum Tailnet {
         process.arguments = arguments
         let pipe = Pipe()
         process.standardOutput = pipe
-        process.standardError = pipe
+        process.standardError = arguments.contains("--json") ? FileHandle.nullDevice : pipe
         do { try process.run() } catch { return (-1, "\(error)") }
         let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         process.waitUntilExit()

@@ -38,6 +38,8 @@ function __bridgeInit(options) {
 
   const ours = (node) => node.nodeType === 1 && [...(node.classList || [])].some((c) => c.startsWith('bridge-'));
 
+  const acts = { waiting: [], coming: [], busy: false, running: false, ready: false, replaying: false, replayed: -1000, touched: -1000, typed: null, held: null, dragged: null, over: null, under: null, cargo: null, scrolled: new WeakMap() };
+
   // ---- answers
 
   function valueOf(el) {
@@ -289,7 +291,9 @@ function __bridgeInit(options) {
     applyPrevious(payload.previous);
     frameRefused();
     applyDrives();
-    if (!options.freeze) pins.set(payload.pins || []);
+    if (options.freeze) return;
+    pins.set(payload.pins || []);
+    people.set(payload.people || []);
   }
 
   function send() {
@@ -299,7 +303,7 @@ function __bridgeInit(options) {
   }
 
   document.addEventListener('click', (e) => {
-    if (e.button !== 0) return;
+    if (acts.replaying || e.button !== 0) return;
     const swatch = e.target.closest('.swatches [data-color]');
     if (swatch) { e.preventDefault(); swatches.pick(swatch); return; }
     const option = e.target.closest('[data-record][data-value]:not(.color)');
@@ -336,7 +340,7 @@ function __bridgeInit(options) {
 
   document.addEventListener('keydown', (e) => {
     const option = e.target.closest?.('[data-record][data-value]');
-    if (option && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); option.click(); }
+    if (!acts.replaying && option && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); option.click(); }
   });
 
   // In the documented radio card the label wraps only the title, so a click
@@ -345,7 +349,7 @@ function __bridgeInit(options) {
   document.addEventListener('click', (e) => {
     const card = e.target.closest?.('.options > *');
     const radio = card && card.querySelector(':scope > input[type=radio]');
-    if (!radio || e.target === radio || e.target.closest('label, a, button, input, select, textarea, [contenteditable]')) return;
+    if (acts.replaying || !radio || e.target === radio || e.target.closest('label, a, button, input, select, textarea, [contenteditable]')) return;
     if (getSelection()?.toString()) return;
     if (radio.checked) { unanswerRadio(radio); return; }
     radio.checked = true;
@@ -354,19 +358,20 @@ function __bridgeInit(options) {
 
   let pressedRadio = null;
   document.addEventListener('pointerdown', (e) => {
+    if (acts.replaying) return;
     const label = e.target.closest?.('label');
     const radio = e.target.matches?.('input[type=radio]') ? e.target : label?.control?.type === 'radio' ? label.control : null;
     pressedRadio = radio && radio.checked ? radio : null;
   }, true);
   document.addEventListener('click', (e) => {
-    if (!e.target.matches?.('input[type=radio]') || e.target !== pressedRadio) return;
+    if (acts.replaying || !e.target.matches?.('input[type=radio]') || e.target !== pressedRadio) return;
     pressedRadio = null;
     unanswerRadio(e.target);
   });
 
   function onInput(e, delayed) {
     const el = e.target;
-    if (ours(el) || el.closest?.('.bridge-composer, .bridge-color')) return;
+    if (acts.replaying || ours(el) || el.closest?.('.bridge-composer, .bridge-color')) return;
     if (el.isContentEditable) {
       const host = el.closest('[data-record]');
       if (host) record(host.dataset.record, el.innerText, delayed);
@@ -896,7 +901,7 @@ function __bridgeInit(options) {
   const nth = (el) => (el.parentElement ? [...el.parentElement.children].filter((c) => c.localName === el.localName).indexOf(el) : 0);
 
   const pins = { list: [], els: new Map(), boxes: new Map(), drafts: {}, pending: null, dragging: null, mode: null };
-  const furniture = (el) => !!el?.closest?.('.bridge-pin, .bridge-composer, .bridge-box, .bridge-agents');
+  const furniture = (el) => !!el?.closest?.('.bridge-pin, .bridge-composer, .bridge-box, .bridge-agents, .bridge-visitor');
   const within = (value, least, most) => Math.min(Math.max(value, least), most);
 
   pins.anchor = function (x, y) {
@@ -973,7 +978,7 @@ function __bridgeInit(options) {
   pins.draggable = function (pin, id) {
     let from = null;
     pin.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || pins.list.find((x) => x.id === id)?.by) return;
       from = { x: e.clientX, y: e.clientY, start: pins.mode.point(pin), moved: false };
       pin.setPointerCapture(e.pointerId);
     });
@@ -1039,7 +1044,8 @@ function __bridgeInit(options) {
       const pin = pins.els.get(note.id) || pins.add(note.id, note.anchor);
       pin.anchor = note.anchor;
       pin.dataset.n = i + 1;
-      pin.title = note.text;
+      pin.title = note.by ? `${note.by}: ${note.text}` : note.text;
+      if (note.by) pin.style.setProperty('--bridge-person', colourOf(note.colour)); else pin.style.removeProperty('--bridge-person');
     });
     pins.mode.place();
     pins.mode.counted(list.length);
@@ -1053,6 +1059,7 @@ function __bridgeInit(options) {
     if (composer.matches(':popover-open')) return;
     composer.showPopover({ source });
     const box = composer.querySelector('textarea');
+    if (!box) return;
     box.focus();
     box.setSelectionRange(box.value.length, box.value.length);
   };
@@ -1060,6 +1067,13 @@ function __bridgeInit(options) {
   pins.render = function (id) {
     const composer = pins.composer(id);
     const note = pins.list.find((x) => x.id === id);
+    if (note?.by) {
+      composer.innerHTML = '<div class="bridge-said"><strong></strong><p></p></div>' + (options.visitor ? '' : '<div class="bridge-bar"><button data-act="delete">Delete</button></div>');
+      composer.querySelector('strong').textContent = note.by;
+      composer.querySelector('p').textContent = note.text;
+      composer.querySelector('button')?.addEventListener('click', () => pins.act(id, 'delete', note.text));
+      return;
+    }
     composer.innerHTML = (pins.els.get(id)?.hasAttribute('data-lost') ? '<div class="bridge-lost">Pointing at nothing now</div>' : '')
       + '<textarea placeholder="What about this?"></textarea><div class="bridge-bar">'
       + (note ? '<span><button data-act="delete">Delete</button> <button data-act="cancel">Cancel</button></span>' : '<button data-act="cancel">Cancel</button>')
@@ -1129,7 +1143,7 @@ function __bridgeInit(options) {
   let pressed = null;
   let drawing = null;
   document.addEventListener('click', (e) => {
-    if (!pins.mode.active() || furniture(e.target)) { pressed = null; return; }
+    if (acts.replaying || !pins.mode.active() || furniture(e.target)) { pressed = null; return; }
     e.preventDefault();
     e.stopPropagation();
     if (pressed?.composing || pressed?.drew) { pressed = null; return; }
@@ -1137,12 +1151,12 @@ function __bridgeInit(options) {
     pins.start(pins.mode.anchor(e.clientX, e.clientY));
   }, true);
   document.addEventListener('pointerdown', (e) => {
-    if (!pins.mode.active() || e.button !== 0 || furniture(e.target)) return;
+    if (acts.replaying || !pins.mode.active() || e.button !== 0 || furniture(e.target)) return;
     pressed = { x: e.clientX, y: e.clientY, composing: !!document.querySelector('.bridge-composer:popover-open'), drew: false };
     if (!pressed.composing) e.preventDefault();
   }, true);
   document.addEventListener('pointermove', (e) => {
-    if (!pressed || pressed.composing || !(e.buttons & 1)) return;
+    if (acts.replaying || !pressed || pressed.composing || !(e.buttons & 1)) return;
     if (!drawing && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) < 8) return;
     if (!drawing) { drawing = document.createElement('div'); drawing.className = 'bridge-box bridge-drawing'; root.appendChild(drawing); }
     Object.assign(drawing.style, { left: Math.min(e.clientX, pressed.x) + 'px', top: Math.min(e.clientY, pressed.y) + 'px', width: Math.abs(e.clientX - pressed.x) + 'px', height: Math.abs(e.clientY - pressed.y) + 'px' });
@@ -1225,6 +1239,730 @@ function __bridgeInit(options) {
       post('pinning', { on: false });
     });
   }
+
+  // ---- people: the others' picks, cursors and selections
+
+  const colours = ['#1c7ed6', '#e8590c', '#2f9e44', '#ae3ec9', '#0c8599', '#d6336c', '#a16207', '#5c7cfa'];
+  const colourOf = (index) => colours[index % colours.length];
+  const people = { list: [], cursors: new Map(), trails: new Map(), known: new Map(), gliding: 0, els: new Map(), together: false, anchor: null, view: null, selection: null, at: null, selecting: false, seen: null, last: '', fresh: [], mouse: null, slow: true, resting: false, rest: 0, sampled: 0, sampling: 0, flying: 0, busy: false, waiting: false, following: null, names: [], touch: matchMedia('(pointer: coarse)').matches, tapped: false, down: null, looking: 0 };
+  const highlights = new CSSStyleSheet();
+
+  people.set = function (list) {
+    people.list = list;
+    people.drawPicks();
+    people.paint();
+    people.place();
+    people.bar?.update();
+  };
+
+  people.meet = function (together) {
+    const started = together && !people.together;
+    if (started && !document.adoptedStyleSheets.includes(highlights)) document.adoptedStyleSheets = [...document.adoptedStyleSheets, highlights];
+    people.together = together;
+    people.last = '';
+    if (started) people.look();
+    if (together) {
+      if (people.anchor || people.selection) people.report();
+      return;
+    }
+    people.cursors.clear();
+    people.paint();
+    people.place();
+  };
+
+  people.drawPicks = function () {
+    for (const pick of document.querySelectorAll('.bridge-pick')) pick.remove();
+    for (const person of people.list) {
+      for (const [key, value] of Object.entries(person.answers)) {
+        const controls = [...document.querySelectorAll(`[data-record="${CSS.escape(key)}"]`)].filter((el) => !ours(el));
+        if (!controls.length) continue;
+        const radio = controls.flatMap((el) => (el.matches('input') ? [el] : [...el.querySelectorAll('input[type=radio]')])).find((el) => el.type === 'radio' && el.value === String(value));
+        const card = controls.find((el) => el.dataset.value !== undefined && el.dataset.value === String(value)) || radio?.parentElement;
+        const pick = document.createElement('span');
+        pick.className = 'bridge-pick';
+        pick.setAttribute('role', 'img');
+        pick.setAttribute('aria-label', `${person.name} picked this`);
+        pick.style.setProperty('--bridge-person', colourOf(person.colour));
+        if (card) {
+          pick.dataset.name = person.name;
+          card.appendChild(pick);
+          continue;
+        }
+        pick.classList.add('bridge-pick-value');
+        pick.dataset.name = person.name;
+        pick.dataset.value = `${[value].flat().map((v) => (typeof v === 'object' ? JSON.stringify(v) : v)).join(', ')}`;
+        controls.at(-1).insertAdjacentElement('afterend', pick);
+      }
+    }
+  };
+
+  people.things = function () {
+    if (people.seen && performance.now() - people.seen.at < 400 && Math.abs(scrollY - people.seen.scroll) < innerHeight / 2) return people.seen.list;
+    const list = [];
+    const visit = (el) => {
+      if (ours(el)) return;
+      const box = el.getBoundingClientRect();
+      if (box.height && (box.bottom < -innerHeight || box.top > 2 * innerHeight)) return;
+      if (!el.checkVisibility()) return;
+      const whole = el.matches('[data-value], button, input, select, textarea, label, img, video, audio, canvas, svg, iframe, pre, hr')
+        || [...el.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.data.trim());
+      if (!whole || (box.height > innerHeight && el.childElementCount > 3)) { for (const child of el.children) visit(child); return; }
+      if (box.width && box.height) list.push({ el, left: box.left + scrollX, top: box.top + scrollY, width: box.width, height: box.height });
+    };
+    visit(document.body);
+    people.seen = { at: performance.now(), scroll: scrollY, list };
+    return list;
+  };
+
+  const round = (value) => Math.round(value * 10000) / 10000;
+
+  people.smallest = function (el, x, y) {
+    const inside = document.elementsFromPoint(x, y).filter((each) => {
+      const box = each.getBoundingClientRect();
+      return el.contains(each) && !ours(each) && box.width && box.height && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom && getComputedStyle(each).display !== 'inline';
+    });
+    const area = (each) => each.getBoundingClientRect().width * each.getBoundingClientRect().height;
+    return inside.sort((a, b) => area(a) - area(b))[0] || el;
+  };
+
+  people.letter = function (texts, at) {
+    for (const text of texts) {
+      if (at > text.length) { at -= text.length; continue; }
+      if (!text.length) return null;
+      const range = document.createRange(), start = Math.min(at, text.length - 1);
+      range.setStart(text, start);
+      range.setEnd(text, start + 1);
+      const box = range.getClientRects()[0];
+      return box && { x: at < text.length ? box.left : box.right, y: box.top, height: box.height };
+    }
+    return null;
+  };
+
+  people.word = function (el, x, y) {
+    const caret = document.caretPositionFromPoint?.(x, y), range = !caret && document.caretRangeFromPoint?.(x, y);
+    const node = caret?.offsetNode || range?.startContainer, offset = caret ? caret.offset : range?.startOffset;
+    const texts = people.texts(el), index = texts.indexOf(node);
+    if (index < 0) return null;
+    const at = texts.slice(0, index).reduce((sum, text) => sum + text.length, 0) + offset, letter = people.letter([node], offset);
+    if (!letter || Math.abs(x - letter.x) > 48 || y < letter.y - 8 || y > letter.y + letter.height + 8) return null;
+    return { at, dx: round(x - letter.x), dy: round(y - letter.y) };
+  };
+
+  people.over = function (x, y, exact) {
+    const measure = (el, box) => {
+      const dx = x - within(x, box.left, box.left + box.width), dy = y - within(y, box.top, box.top + box.height);
+      return { el, box, dx, dy, distance: Math.hypot(dx < 0 ? dx * 2 : dx, dy < 0 ? dy * 2 : dy) };
+    };
+    const closest = (list) => list.sort((a, b) => a.distance - b.distance);
+    const near = closest(people.things().map(({ el, left, top, width, height }) => measure(el, { left: left - scrollX, top: top - scrollY, width, height }))).slice(0, 5);
+    let found = closest(near.filter(({ el }) => el.isConnected).map(({ el }) => measure(el, el.getBoundingClientRect())))[0];
+    if (!found) return null;
+    if (!found.distance && found.el.childElementCount) { const el = people.smallest(found.el, x, y); found = measure(el, el.getBoundingClientRect()); }
+    const { el, box, dx, dy, distance } = found;
+    return {
+      path: acts.path(el), tag: el.localName, size: [box.width, box.height].map(round),
+      x: round((x - dx - box.left) / (box.width || 1)), y: round((y - dy - box.top) / (box.height || 1)), dx: round(dx), dy: round(dy),
+      word: exact && !distance ? people.word(el, x, y) : null, width: innerWidth, from: [x + scrollX, y + scrollY],
+    };
+  };
+
+  people.sample = function () {
+    clearTimeout(people.sampling);
+    people.sampling = 0;
+    if (!people.at) return;
+    const over = document.elementFromPoint(...people.at);
+    const now = performance.timeOrigin + performance.now(), first = people.fresh.find((sample) => now - sample.at < 120);
+    const pace = first ? Math.hypot(people.at[0] + scrollX - first.anchor.from[0], people.at[1] + scrollY - first.anchor.from[1]) / Math.max(now - first.at, 1) : 0;
+    people.slow = people.resting || pace < (people.slow ? 0.1 : 0.05);
+    people.resting = false;
+    clearTimeout(people.rest);
+    if (!people.slow) people.rest = setTimeout(() => { if (!people.mouse) return; people.resting = true; people.at = people.mouse; people.moved(); }, 50);
+    people.anchor = furniture(over) ? null : people.over(...people.at, people.slow);
+    people.view = people.touch ? [1, innerHeight - 1].map((y) => people.over(innerWidth / 2, y)) : null;
+    people.at = null;
+    people.sampled = performance.now();
+    const at = performance.timeOrigin + people.sampled;
+    people.fresh = people.fresh.filter((sample) => at - sample.at < 120);
+    if (people.anchor) people.fresh.push({ anchor: people.anchor, view: people.view, at });
+  };
+
+  people.moved = function () {
+    if (performance.now() - people.sampled >= 14) { people.sample(); people.report(); }
+    else people.sampling ||= setTimeout(() => { people.sample(); people.report(); }, 16);
+  };
+
+  people.carried = function () {
+    if (!people.together || people.touch || !people.mouse) return;
+    people.at = people.mouse;
+    people.moved();
+  };
+
+  people.report = async function () {
+    if (people.busy || people.flying > 2) { people.waiting = true; return; }
+    people.sample();
+    if (people.selecting) people.selection = people.selected();
+    people.selecting = false;
+    const message = JSON.stringify([people.anchor, people.selection, people.touch, people.view]);
+    const tapped = people.tapped;
+    if (message === people.last && !tapped) return;
+    people.tapped = false;
+    people.last = message;
+    people.busy = true;
+    people.flying++;
+    const again = () => { if (people.waiting && !people.busy && people.flying <= 2) { people.waiting = false; people.report(); } };
+    post('cursor', { anchor: people.anchor, selection: people.selection, touch: people.touch, tapped, view: people.view, trail: people.fresh, at: performance.timeOrigin + performance.now() })
+      .catch(() => {}).then(() => { people.flying--; again(); });
+    setTimeout(() => { people.busy = false; again(); }, 33);
+  };
+
+  document.addEventListener('pointermove', (e) => {
+    if (acts.replaying || !people.together || e.pointerType === 'touch') return;
+    people.touch = false;
+    people.at = people.mouse = [e.clientX, e.clientY];
+    people.moved();
+  }, { capture: true, passive: true });
+  document.addEventListener('pointerdown', (e) => {
+    if (acts.replaying) return;
+    people.down = e.pointerType === 'touch' && e.isPrimary ? [e.clientX, e.clientY] : null;
+  }, { capture: true, passive: true });
+  document.addEventListener('pointerup', (e) => {
+    if (acts.replaying) return;
+    const down = people.down;
+    people.down = null;
+    if (!people.together || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 10) return;
+    if (furniture(e.target)) return;
+    people.touch = true;
+    people.tapped = true;
+    people.at = [e.clientX, e.clientY];
+    people.report();
+  }, { capture: true, passive: true });
+  people.look = function () {
+    if (!people.together || !people.touch || people.looking) return;
+    people.looking = setTimeout(() => {
+      people.looking = 0;
+      if (!people.together || !people.touch || document.hidden) return;
+      people.at = [innerWidth / 2, innerHeight / 2];
+      people.report();
+    }, 33);
+  };
+  document.addEventListener('dragover', (e) => {
+    if (acts.replaying || !people.together || (people.mouse?.[0] === e.clientX && people.mouse[1] === e.clientY)) return;
+    people.at = people.mouse = [e.clientX, e.clientY];
+    people.moved();
+  }, { capture: true, passive: true });
+  new MutationObserver(() => people.known.clear()).observe(root, { childList: true, subtree: true });
+  root.addEventListener('pointerleave', (e) => {
+    if (!people.together || e.pointerType === 'touch' || acts.dragged) return;
+    people.hide();
+  });
+  people.hide = function () {
+    people.mouse = null;
+    people.fresh = [];
+    people.at = null;
+    people.anchor = null;
+    people.report();
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (!people.together) return;
+    if (document.hidden) people.hide(); else people.look();
+  });
+  document.addEventListener('selectionchange', () => {
+    if (!people.together) return;
+    people.selecting = true;
+    people.report();
+  });
+
+  people.texts = function (el) {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: (node) => (ours(node.parentElement) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+    const texts = [];
+    while (walker.nextNode()) texts.push(walker.currentNode);
+    return texts;
+  };
+
+  people.selected = function () {
+    const selection = getSelection();
+    if (!selection.rangeCount || selection.isCollapsed) return null;
+    const range = selection.getRangeAt(0);
+    const common = range.commonAncestorContainer;
+    const el = common.nodeType === Node.ELEMENT_NODE ? common : common.parentElement;
+    if (!el?.parentElement || ours(el)) return null;
+    const before = document.createRange();
+    const offset = (node, at) => {
+      before.setStart(el, 0);
+      before.setEnd(node, at);
+      return people.texts(el).reduce((sum, text) => sum + (text === node ? at : before.comparePoint(text, text.length) <= 0 ? text.length : 0), 0);
+    };
+    const start = offset(range.startContainer, range.startOffset), end = offset(range.endContainer, range.endOffset);
+    return end > start ? { anchor: { selector: cssPath(el), tag: el.localName, classes: [], index: nth(el), text: textOf(el).slice(0, 80) }, start, end } : null;
+  };
+
+  people.range = function (selection) {
+    const el = selection && pins.find(selection.anchor);
+    if (!el) return null;
+    const range = document.createRange();
+    let passed = 0, started = false;
+    for (const text of people.texts(el)) {
+      if (!started && selection.start < passed + text.length) { range.setStart(text, selection.start - passed); started = true; }
+      if (started && selection.end <= passed + text.length) { range.setEnd(text, selection.end - passed); return range; }
+      passed += text.length;
+    }
+    return null;
+  };
+
+  const softness = 28, pull = 12;
+
+  people.trail = function (cursor) {
+    const now = performance.now();
+    const trail = people.trails.get(cursor.id) || { samples: [], ahead: Infinity, sent: 0, delay: 80, want: 80, lost: 0, lean: null, x: null, y: null, height: 0, soft: null, frame: 0, rest: null, scroll: null };
+    people.trails.set(cursor.id, trail);
+    let last = trail.samples.at(-1);
+    if (cursor.at < trail.sent) { trail.samples = trail.samples.slice(0, 1).map((sample) => ({ ...sample, at: now - trail.delay - 1 })); last = trail.samples[0]; }
+    if (!last || now - last.arrived > 1000 || cursor.at < trail.sent) trail.ahead = Infinity;
+    trail.sent = cursor.at;
+    trail.ahead = Math.min(trail.ahead, now - cursor.at);
+    const points = cursor.trail?.length ? cursor.trail : [{ anchor: cursor.anchor, view: cursor.view, at: cursor.at }];
+    const next = last && points.find((point) => point.at + trail.ahead > last.at);
+    if (next && next.at + trail.ahead - last.at < 80) trail.want = Math.min(Math.max(now - last.at + 10, trail.want * 0.98, 40), 300);
+    for (const { anchor, view, at: sent } of points) {
+      const at = sent + trail.ahead;
+      if (last && at <= last.at) continue;
+      if (last && at - last.at > 80) trail.samples.push({ ...last, at: at - 16 });
+      last = { cursor: { ...cursor, anchor, view }, at, arrived: now };
+      trail.samples.push(last);
+    }
+    if (!trail.samples.length || !cursor.anchor) trail.samples = [{ cursor, at: cursor.at + trail.ahead, arrived: now }];
+  };
+
+  people.due = function (trail, now) {
+    const { samples } = trail, time = now - trail.delay;
+    while (samples.length > 1 && samples[1].at <= time) samples.shift();
+    const [from, to = from] = samples;
+    return { from: from.cursor, to: to.cursor, part: to === from ? 1 : within((time - from.at) / (to.at - from.at), 0, 1) };
+  };
+
+  people.level = function (trail, now, side) {
+    const { from, to, part } = people.due(trail, now), [start, end] = [from, to].map((cursor) => people.spot(cursor, cursor.view?.[side])?.[1]);
+    return start === undefined || end === undefined ? start ?? end : start + (end - start) * part;
+  };
+
+  people.led = function (trail, now) {
+    const { from, to, part } = people.due(trail, now), end = people.spot(to), raw = ({ anchor }) => anchor?.from && [anchor.from[0] * innerWidth / anchor.width - scrollX, anchor.from[1] - scrollY];
+    const start = raw(from), last = raw(to);
+    if (!end || !start || !last) return end;
+    const wanted = end.map((value, index) => value - last[index]);
+    const lean = trail.x === null || !trail.lean ? { at: wanted, pace: [0, 0], now } : trail.lean;
+    const elapsed = within((now - lean.now) / 1000, 0, 0.05), fade = Math.exp(-pull * elapsed);
+    const push = [0, 1].map((index) => (lean.pace[index] + pull * (lean.at[index] - wanted[index])) * elapsed);
+    trail.lean = {
+      at: wanted.map((value, index) => value + (lean.at[index] - value + push[index]) * fade),
+      pace: push.map((value, index) => (lean.pace[index] - pull * value) * fade), now,
+    };
+    return start.map((value, index) => value + (last[index] - value) * part + trail.lean.at[index]);
+  };
+
+  people.edge = function ([x, y], off) {
+    const inset = off && off !== 'beside' ? 24 : 0;
+    return y < inset ? 'up' : y > innerHeight - inset ? 'down' : x < inset ? 'left' : x > innerWidth - inset ? 'right' : '';
+  };
+
+  people.glide = function (now) {
+    people.gliding = 0;
+    const still = document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const tags = [];
+    let moving = false;
+    for (const [id, trail] of people.trails) {
+      const el = people.els.get(id), cursor = people.cursors.get(id);
+      if (!cursor) { people.trails.delete(id); continue; }
+      if (!el) continue;
+      const spot = cursor.tapped ? people.spot(cursor) : people.led(trail, now);
+      if (!spot && cursor.anchor && trail.x !== null && now - trail.lost < 300) { moving = true; continue; }
+      el.hidden = !spot;
+      if (!spot) { trail.x = null; continue; }
+      trail.lost = now;
+      const label = el.querySelector('span'), arriving = trail.x === null, before = el.dataset.off;
+      const looking = cursor.touch && !cursor.tapped;
+      const view = looking && [0, 1].map((side) => people.level(trail, now, side) ?? spot[1]).sort((a, b) => a - b);
+      const mode = view ? (view[1] < 24 ? 'up' : view[0] > innerHeight - 24 ? 'down' : 'beside') : people.edge(spot, before);
+      const flip = !mode && spot[0] + 24 + label.offsetWidth > innerWidth - (el.hasAttribute('data-flip') ? 24 : 0);
+      if (arriving || mode !== before || flip !== el.hasAttribute('data-flip') || !!cursor.touch !== el.hasAttribute('data-touch')) {
+        const from = label.getBoundingClientRect();
+        el.dataset.off = mode;
+        el.toggleAttribute('data-touch', !!cursor.touch);
+        el.toggleAttribute('data-flip', flip);
+        el.title = mode ? `Follow ${cursor.name}` : '';
+        if (mode) label.style.translate = '';
+        const to = label.getBoundingClientRect(), across = from.left - to.left, down = from.top - to.top;
+        if (!arriving && !still && !before !== !mode) { trail.x += across; trail.y += down; }
+        else if (!arriving && !still && !mode && !before) label.animate([{ translate: `${across}px ${down}px` }, { translate: '0 0' }], { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', composite: 'add' });
+      }
+      const place = ([x, y]) => (mode === 'beside' ? [innerWidth - 18 - 9 * tags.filter((tag) => tag.bar).length, Math.max(view[0], 8)] : mode ? [cursor.touch ? innerWidth - el.offsetWidth - 12 : within(x, 12, innerWidth - el.offsetWidth - 12), within(y, 12, innerHeight - el.offsetHeight - (people.bar ? 76 : 12))] : [x, y]);
+      const goal = place(spot);
+      const height = mode === 'beside' ? Math.max(Math.min(view[1], innerHeight - 8) - goal[1], 24) : 0;
+      if (mode === 'beside') {
+        el.style.setProperty('--bridge-row', tags.filter((tag) => tag.bar).length);
+        tags.push({ bar: true });
+      }
+      else if (mode) {
+        const step = el.offsetHeight + 4, up = goal[1] > innerHeight / 2 ? -1 : 1;
+        while (tags.some((tag) => !tag.bar && Math.abs(tag[0] - goal[0]) < el.offsetWidth + 4 && Math.abs(tag[1] - goal[1]) < step)) goal[1] += up * step;
+        tags.push(goal);
+      }
+      if (arriving || still || (cursor.tapped && !mode)) { [trail.x, trail.y, trail.height] = [...goal, height]; trail.soft = null; }
+      else {
+        if (!mode && !before && trail.scroll) { trail.x += trail.scroll[0]; trail.y += trail.scroll[1]; }
+        const elapsed = now - trail.frame > 50 ? 17 : now - trail.frame;
+        trail.delay += within(trail.want - trail.delay, -elapsed * 0.05, elapsed * 0.3);
+        const drawn = [trail.x, trail.y, trail.height], wanted = [...goal, height];
+        const pulled = trail.moved ? drawn.map((value, index) => value - trail.moved[index]) : [0, 0, 0];
+        trail.soft = (trail.soft || drawn).map((value, index) => value + (trail.soft ? pulled[index] : 0));
+        const distance = Math.hypot(...wanted.map((value, index) => value - drawn[index]));
+        const share = distance < 0.1 ? 1 : 1 - Math.exp(-elapsed / softness);
+        const early = distance < 0.1 ? 1 : 1 - Math.exp(-elapsed / (softness + Math.min(Math.hypot(...wanted.map((value, index) => value - trail.soft[index])) / 4, 90)));
+        trail.soft = trail.soft.map((value, index) => value + (wanted[index] - value) * early);
+        [trail.x, trail.y, trail.height] = drawn.map((value, index) => value + (trail.soft[index] - value) * share);
+        moving ||= share < 1 || trail.samples.length > 1 || Math.hypot(...(trail.lean?.pace || [0])) > 1;
+      }
+      trail.moved = [trail.x, trail.y, trail.height];
+      trail.scroll = null;
+      trail.frame = now;
+      trail.rest = spot;
+      el.style.translate = `${trail.x}px ${trail.y}px`;
+      el.querySelector('i').style.height = mode === 'beside' ? `${trail.height}px` : '';
+      if (!mode && !cursor.touch) label.style.translate = `0 ${Math.min(0, innerHeight - (people.bar ? 76 : 12) - 16 - label.offsetHeight - trail.y)}px`;
+      if (arriving) el.animate([{ opacity: 0, scale: 0.8 }, { opacity: 1, scale: 1 }], { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+    }
+    if (moving) people.gliding = requestAnimationFrame(people.glide);
+  };
+
+  people.scrolled = function () {
+    for (const [id, trail] of people.trails) {
+      if (trail.x === null || !trail.rest) continue;
+      const spot = people.led(trail, trail.frame);
+      if (!spot) continue;
+      trail.scroll = [(trail.scroll?.[0] || 0) + spot[0] - trail.rest[0], (trail.scroll?.[1] || 0) + spot[1] - trail.rest[1]];
+      trail.rest = spot;
+    }
+    people.place();
+  };
+
+  people.point = function (cursor) {
+    const late = people.trails.get(cursor.id)?.sent - cursor.at;
+    if (late > 0 && late < 5000) return;
+    const before = people.cursors.get(cursor.id);
+    if (!cursor.gone) people.trail(cursor);
+    if (cursor.gone) people.cursors.delete(cursor.id); else people.cursors.set(cursor.id, cursor);
+    if (JSON.stringify(before?.selection) !== JSON.stringify(cursor.selection)) people.paint();
+    people.place();
+    const spot = people.spot(cursor);
+    if (people.following === cursor.id && spot && people.edge(spot)) people.follow(cursor);
+    if (cursor.tapped) people.tap(cursor);
+    const el = people.els.get(cursor.id), trail = people.trails.get(cursor.id);
+    if (!el || !cursor.touch || JSON.stringify(before?.view) === JSON.stringify(cursor.view)) return;
+    el.toggleAttribute('data-moving', true);
+    clearTimeout(trail.calm);
+    trail.calm = setTimeout(() => el.toggleAttribute('data-moving', false), 1200);
+  };
+
+  people.tap = function (cursor) {
+    const dot = people.els.get(cursor.id).querySelector('i');
+    for (const running of dot.getAnimations({ subtree: true })) running.cancel();
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      dot.animate([{ scale: 0.3 }, { scale: 1 }], { duration: 380, easing: 'linear(0, 0.35 12%, 0.95 30%, 1.12 42%, 1.06 58%, 0.99 76%, 1)' });
+      dot.animate([{ scale: 0.6, opacity: 0.7 }, { scale: 2.4, opacity: 0 }], { duration: 750, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', pseudoElement: '::after' });
+    }
+    dot.animate([{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }], { duration: 1300 }).onfinish = () => {
+      cursor.tapped = false;
+      people.place();
+    };
+  };
+
+  people.held = function (part) {
+    if (!part.path) return pins.find({ classes: [], index: 0, text: '', ...part });
+    const key = part.path.join(), known = people.known.get(key);
+    if (known?.isConnected) return known;
+    const el = acts.reach(part);
+    if (el) people.known.set(key, el);
+    return el;
+  };
+
+  people.stretch = function (share, from, to) {
+    const distance = share * from, edge = Math.min(40, from / 2, to / 2);
+    if (distance <= edge) return distance;
+    if (from - distance <= edge) return to - (from - distance);
+    return edge + ((distance - edge) * (to - 2 * edge)) / (from - 2 * edge);
+  };
+
+  people.spot = function (cursor, anchor = cursor.anchor) {
+    const el = anchor && people.held(anchor), box = el?.getBoundingClientRect();
+    if (!box?.width) return null;
+    const letter = anchor.word && people.letter(people.texts(el), anchor.word.at);
+    if (letter) return [letter.x + anchor.word.dx, letter.y + anchor.word.dy];
+    const x = box.left + people.stretch(anchor.x, anchor.size[0], box.width), y = box.top + people.stretch(anchor.y, anchor.size[1], box.height);
+    const moved = x + anchor.dx * Math.min(1, innerWidth / anchor.width);
+    return [x >= 0 && x <= innerWidth ? within(moved, 0, innerWidth) : moved, y + anchor.dy];
+  };
+
+  people.follow = function (cursor) {
+    const spot = people.spot(cursor);
+    if (!spot) return;
+    const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+    scrollBy({ left: spot[0] < 0 || spot[0] > innerWidth ? spot[0] - innerWidth / 2 : 0, top: spot[1] - innerHeight / 2, behavior });
+  };
+
+  people.paint = function () {
+    for (const name of people.names) CSS.highlights.delete(name);
+    people.names = [];
+    const rules = [];
+    for (const cursor of people.cursors.values()) {
+      const range = people.range(cursor.selection);
+      if (!range) continue;
+      const name = `bridge-selection-${people.names.length}`;
+      CSS.highlights.set(name, new Highlight(range));
+      people.names.push(name);
+      rules.push(`::highlight(${name}) { background-color: color-mix(in srgb, ${colourOf(cursor.colour)} 32%, transparent); }`);
+    }
+    highlights.replaceSync(rules.join('\n'));
+  };
+
+  people.place = function () {
+    for (const [id, el] of people.els) if (!people.cursors.has(id)) {
+      people.els.delete(id);
+      el.animate([{ opacity: 1, scale: 1 }, { opacity: 0, scale: 0.8 }], { duration: 180, easing: 'ease-out', fill: 'forwards' }).onfinish = () => el.remove();
+    }
+    for (const [id, cursor] of people.cursors) {
+      const el = people.els.get(id) || people.arrow(id);
+      el.style.setProperty('--bridge-person', colourOf(cursor.colour));
+      el.querySelector('span').textContent = cursor.name;
+      el.toggleAttribute('data-following', people.following === id);
+    }
+    const waiting = [...people.cursors].some(([id, cursor]) => cursor.tapped || people.trails.get(id)?.x === null);
+    if (!waiting && !document.hidden) { people.gliding ||= requestAnimationFrame(people.glide); return; }
+    cancelAnimationFrame(people.gliding);
+    people.glide(performance.now());
+  };
+
+  people.arrow = function (id) {
+    const el = document.createElement('div');
+    el.className = 'bridge-cursor';
+    el.innerHTML = '<i></i><span></span>';
+    el.style.setProperty('--bridge-arrow', `url("${__BRIDGE_ARROW.url}")`);
+    for (const side of ['width', 'height', 'x', 'y']) el.style.setProperty(`--bridge-arrow-${side}`, `${__BRIDGE_ARROW[side]}px`);
+    el.addEventListener('click', () => { people.following = id; people.place(); people.follow(people.cursors.get(id)); });
+    root.appendChild(el);
+    people.els.set(id, el);
+    return el;
+  };
+
+  for (const type of ['scroll', 'resize']) addEventListener(type, () => { if (people.cursors.size) people.scrolled(); people.look(); people.carried(); }, { capture: true, passive: true });
+  for (const type of ['wheel', 'touchmove', 'keydown']) addEventListener(type, () => { if (people.following) { people.following = null; people.place(); } }, { capture: true, passive: true });
+
+  if (options.visitor && !app) {
+    people.bar = document.createElement('div');
+    people.bar.className = 'bridge-visitor';
+    people.bar.innerHTML = '<button data-act="comment">Comment</button><button data-act="send">Send</button>';
+    const [comment, sending] = people.bar.children;
+    people.bar.update = () => {
+      comment.setAttribute('aria-pressed', pins.mode.pinning);
+      sending.textContent = state.status === 'sent' ? 'Sent' : 'Send';
+      sending.disabled = state.status === 'sent' || state.readOnly;
+    };
+    comment.addEventListener('click', () => { pins.mode.turn(!pins.mode.pinning); people.bar.update(); });
+    sending.addEventListener('click', () => { pins.mode.turn(false); send(); });
+    new MutationObserver(people.bar.update).observe(root, { attributeFilter: ['data-bridge-status', 'data-bridge-pinning'] });
+    const show = () => root.appendChild(people.bar);
+    if (document.body) show(); else document.addEventListener('DOMContentLoaded', show, { once: true });
+  }
+
+  // ---- acts: what someone does on the page, repeated on every device that has it open
+
+  acts.path = function (el) {
+    const path = [];
+    for (let node = el; node !== document.body; node = node.parentElement) {
+      if (!node?.parentElement || ours(node)) return null;
+      path.unshift([...node.parentElement.children].filter((child) => !ours(child)).indexOf(node));
+    }
+    return path;
+  };
+
+  acts.reach = (act) => {
+    const el = act.path.reduce((node, index) => node && [...node.children].filter((child) => !ours(child))[index], document.body);
+    return el?.localName === act.tag ? el : null;
+  };
+
+  acts.add = function (kind, el, data = {}) {
+    if (state.readOnly || options.freeze || window !== window.top || root.hasAttribute('data-bridge-pinning')) return;
+    const path = el?.nodeType === 1 && acts.path(el);
+    if (!path) return;
+    acts.touched = performance.now();
+    const act = { kind, path, tag: el.localName, ...data }, last = acts.waiting.at(-1);
+    if (last && last.kind === kind && ['field', 'scroll', 'move', 'dragover'].includes(kind) && String(last.path) === String(path)) {
+      acts.waiting.pop();
+      act.done ||= last.done;
+    }
+    acts.waiting.push(act);
+    acts.flush();
+  };
+
+  acts.flush = async function () {
+    if (acts.busy) return;
+    acts.busy = true;
+    while (acts.waiting.length) {
+      const pause = new Promise((resolve) => setTimeout(resolve, 33));
+      await post('act', { acts: acts.waiting.splice(0) }).catch(() => {});
+      await pause;
+    }
+    acts.busy = false;
+  };
+
+  acts.echo = () => acts.replaying || (performance.now() - acts.replayed < 400 && acts.touched < acts.replayed);
+
+  acts.spot = (e, el) => {
+    const box = el.getBoundingClientRect();
+    return { x: (e.clientX - box.left) / (box.width || 1), y: (e.clientY - box.top) / (box.height || 1) };
+  };
+
+  acts.isSwitch = (el) => el.matches?.('input[type=checkbox], input[type=radio]');
+  acts.isField = (el) => el.matches?.('input, select, textarea') || el.isContentEditable;
+  acts.isPrivate = (el) => el.matches?.('input[type=password], input[type=file]');
+
+  acts.value = (el) => {
+    if (acts.isSwitch(el)) return el.checked;
+    if (el.type === 'select-multiple') return [...el.selectedOptions].map((option) => option.index);
+    return el.isContentEditable ? el.innerText : el.value;
+  };
+
+  for (const type of ['input', 'change']) window.addEventListener(type, (e) => {
+    if (!e.isTrusted || !acts.isField(e.target) || acts.isPrivate(e.target)) return;
+    if (type === 'input' && acts.isSwitch(e.target)) return;
+    acts.typed = { el: e.target, at: performance.now() };
+    acts.add('field', e.target, { value: acts.value(e.target), done: type === 'change' });
+  }, true);
+
+  window.addEventListener('click', (e) => {
+    if (!e.isTrusted || e.button !== 0 || acts.isSwitch(e.target) || acts.isPrivate(e.target)) return;
+    if (e.target.closest?.('select, a[href]:not([href^="#"])')) return;
+    const label = e.target.closest?.('label');
+    if (label?.control && !label.control.contains(e.target)) return;
+    acts.add('click', e.target, { ...acts.spot(e, e.target), detail: e.detail });
+  }, true);
+
+  window.addEventListener('pointerdown', (e) => {
+    acts.held = null;
+    if (!e.isTrusted || !e.isPrimary || e.button !== 0 || acts.isField(e.target)) return;
+    acts.held = e.target;
+    acts.add('down', e.target, acts.spot(e, e.target));
+  }, { capture: true, passive: true });
+  window.addEventListener('pointermove', (e) => {
+    if (e.isTrusted && e.isPrimary && acts.held?.isConnected) acts.add('move', acts.held, acts.spot(e, acts.held));
+  }, { capture: true, passive: true });
+  for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, (e) => {
+    if (!e.isTrusted || !acts.held) return;
+    if (acts.held.isConnected) acts.add('up', acts.held, acts.spot(e, acts.held));
+    acts.held = null;
+  }, { capture: true, passive: true });
+
+  window.addEventListener('dragstart', (e) => {
+    if (!e.isTrusted) return;
+    acts.dragged = e.target;
+    acts.add('dragstart', e.target, acts.spot(e, e.target));
+  }, { capture: true, passive: true });
+  window.addEventListener('dragover', (e) => {
+    const at = [e.clientX, e.clientY];
+    if (!e.isTrusted || !acts.dragged || String(at) === String(acts.over)) return;
+    acts.over = at;
+    acts.add('dragover', e.target, acts.spot(e, e.target));
+  }, { capture: true, passive: true });
+  for (const type of ['drop', 'dragend']) window.addEventListener(type, (e) => {
+    if (!e.isTrusted || !acts.dragged) return;
+    acts.add(type, e.target, acts.spot(e, e.target));
+    if (type === 'drop') return;
+    acts.dragged = acts.over = null;
+    if (people.together && !document.elementFromPoint(e.clientX, e.clientY)) people.hide();
+  }, { capture: true, passive: true });
+
+  window.addEventListener('keydown', (e) => {
+    if (!e.isTrusted || e.metaKey || e.ctrlKey || e.isComposing) return;
+    if (e.target.matches?.('select, input[type=range], input[type=radio], input[type=number]') || acts.isPrivate(e.target)) return;
+    if (acts.isField(e.target) && !/^(Enter|Escape|Arrow.*)$/.test(e.key)) return;
+    acts.add('key', e.target, { key: e.key, code: e.code, shift: e.shiftKey, alt: e.altKey });
+  }, true);
+
+  document.addEventListener('scroll', (e) => {
+    const el = e.target;
+    if (el === document || el === root || el === document.body || performance.now() - (acts.scrolled.get(el) || -1000) < 300) return;
+    acts.add('scroll', el, { x: el.scrollLeft / (el.scrollWidth - el.clientWidth || 1), y: el.scrollTop / (el.scrollHeight - el.clientHeight || 1) });
+  }, { capture: true, passive: true });
+
+  acts.fire = function (el, act, names, buttons) {
+    const box = el.getBoundingClientRect();
+    const at = { bubbles: true, cancelable: true, composed: true, view: window, detail: act.detail ?? 1, buttons, clientX: box.left + box.width * act.x, clientY: box.top + box.height * act.y };
+    for (const name of names) el.dispatchEvent(/^dr[ao]/.test(name) ? new DragEvent(name, { ...at, dataTransfer: acts.cargo }) : name.startsWith('pointer') ? new PointerEvent(name, { ...at, pointerId: 990099, pointerType: 'mouse', isPrimary: true }) : new MouseEvent(name, at));
+  };
+
+  acts.drag = function (el, act) {
+    if (act.kind === 'dragstart') acts.cargo = new DataTransfer();
+    if (!acts.cargo) return;
+    const entered = act.kind === 'dragover' && el !== acts.under;
+    acts.fire(el, act, entered ? ['dragenter', 'dragover'] : [act.kind], act.kind === 'dragend' ? 0 : 1);
+    if (entered && acts.under?.isConnected) acts.fire(acts.under, act, ['dragleave'], 1);
+    if (entered) acts.under = el;
+    if (act.kind === 'dragend') acts.cargo = acts.under = null;
+  };
+
+  acts.write = function (el, act) {
+    if (acts.isSwitch(el) && el.checked !== act.value) { el.click(); return; }
+    if (el.type === 'select-multiple') [...el.options].forEach((option, index) => { option.selected = act.value.includes(index); });
+    else if (el.isContentEditable) el.innerText = act.value;
+    else if (!acts.isSwitch(el)) Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set.call(el, act.value);
+    el.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true }));
+    if (act.done) el.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+
+  acts.perform = function (el, act) {
+    if (act.kind === 'click') acts.fire(el, act, ['click'], 0);
+    else if (act.kind === 'down') acts.fire(el, act, ['pointerdown', 'mousedown'], 1);
+    else if (act.kind === 'move') acts.fire(el, act, ['pointermove', 'mousemove'], 1);
+    else if (act.kind === 'up') acts.fire(el, act, ['pointerup', 'mouseup'], 0);
+    else if (act.kind.startsWith('drag') || act.kind === 'drop') acts.drag(el, act);
+    else if (act.kind === 'key') for (const name of ['keydown', 'keyup']) el.dispatchEvent(new KeyboardEvent(name, { bubbles: true, cancelable: true, composed: true, key: act.key, code: act.code, shiftKey: act.shift, altKey: act.alt }));
+    else if (act.kind === 'scroll') {
+      acts.scrolled.set(el, performance.now());
+      el.scrollTo({ left: act.x * (el.scrollWidth - el.clientWidth), top: act.y * (el.scrollHeight - el.clientHeight), behavior: 'instant' });
+    } else if (act.own || !el.closest('[data-record]')) {
+      if (acts.typed?.el !== el || performance.now() - acts.typed.at > 1000) acts.write(el, act);
+    }
+  };
+
+  acts.replay = function (list) {
+    acts.coming.push(...list);
+    if (acts.ready) acts.run();
+  };
+
+  acts.catchUp = function (list) {
+    const last = list.at(-1)?.number || 0;
+    acts.coming = [...list, ...acts.coming.filter((act) => act.number > last)];
+    acts.ready = true;
+    acts.run();
+  };
+
+  acts.run = async function () {
+    if (acts.running) return;
+    acts.running = true;
+    while (acts.coming.length) {
+      const act = acts.coming.shift();
+      let el = acts.reach(act);
+      for (let tries = 0; !el && tries < 10; tries++) {
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        el = acts.reach(act);
+      }
+      if (!el) continue;
+      acts.replaying = true;
+      try { acts.perform(el, act); } finally { acts.replaying = false; }
+      acts.replayed = performance.now();
+      await new Promise((resolve) => setTimeout(resolve));
+    }
+    acts.running = false;
+  };
 
   // ---- the freeze: pins and boxes over the screen, and the agents bar
 
@@ -1427,14 +2165,15 @@ function __bridgeInit(options) {
     if (started && !state.readOnly) apply(await post('shape', shape()));
   });
   document.addEventListener('bridge:record', () => {
+    if (acts.echo()) return;
     try {
       const { key, value } = JSON.parse(root.dataset.bridgeRecord);
       record(key, value, true, true);
     } catch (e) { /* malformed */ }
   });
-  document.addEventListener('bridge:clear', () => clear(root.dataset.bridgeClear));
-  document.addEventListener('bridge:send', send);
-  document.addEventListener('bridge:attach', () => post('attach'));
+  document.addEventListener('bridge:clear', () => { if (!acts.echo()) clear(root.dataset.bridgeClear); });
+  document.addEventListener('bridge:send', () => { if (!acts.echo()) send(); });
+  document.addEventListener('bridge:attach', () => { if (!acts.echo()) post('attach'); });
   document.addEventListener('bridge:error', () => post('error', { text: root.dataset.bridgeError }));
   document.addEventListener('bridge:rendered', async () => {
     if (!started) { ready(); return; }
@@ -1458,11 +2197,17 @@ function __bridgeInit(options) {
     pinsAt: (x, y) => freeze.pinsAt(x, y),
     wheel: (x, y, dx, dy) => freeze.wheel(x, y, dx, dy),
     leave: () => freeze.leave(),
+    point: (cursor) => people.point(cursor),
+    meet: (together) => people.meet(together),
+    replay: (list) => acts.replay(list),
+    following: () => people.following,
+    together: () => people.together,
     state,
     setData,
     drive,
     frameRefused,
     refreshMedia,
+    toast,
   };
 
   // Reports class tokens no stylesheet defines, which an agent otherwise guesses
@@ -1538,6 +2283,7 @@ function __bridgeInit(options) {
     const payload = await post('ready', { title: document.title, classes: auditClasses(), ...shape() });
     apply(payload);
     propose(proposed);
+    acts.catchUp(payload.acts || []);
     reportMedia();
   }
   // A page using bridge.ready() restores itself in its callbacks; hash it after

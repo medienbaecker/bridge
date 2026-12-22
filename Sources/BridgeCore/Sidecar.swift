@@ -22,6 +22,7 @@ public struct Comment: Codable, Equatable, Sendable, Identifiable {
     public var said: [Say]
     public var lost: Bool?
     public var picture: String?
+    public var person: String?
 
     public init(id: String, text: String, target: String, anchor: JSONValue, version: Int, at: Date = Date()) {
         self.id = id; self.text = text; self.target = target; self.anchor = anchor
@@ -37,6 +38,7 @@ public struct Version: Codable, Equatable, Sendable {
     public var sentAt: Date?
     public var questions: [String]
     public var defaults: [String]?
+    public var people: [String: Person]?
 
     public init(n: Int, fingerprint: String, at: Date, answers: [String: JSONValue], sentAt: Date?, questions: [String], defaults: [String]? = nil) {
         self.n = n; self.fingerprint = fingerprint; self.at = at
@@ -72,6 +74,7 @@ public struct Sidecar: Codable, Equatable, Sendable {
     public var history: [Version] = []
     public var presented: Presentation?
     public var page: String?
+    public var people: [String: Person] = [:]
     /// Fields this build does not know, carried through a save untouched.
     public var extra: [String: JSONValue] = [:]
 
@@ -93,7 +96,7 @@ public struct Sidecar: Codable, Equatable, Sendable {
 
     private static let known: Set<String> = [
         "status", "version", "fingerprint", "questions", "answers", "defaults", "proposed", "sentAnswers", "withdrawn", "sentAt", "closedAt",
-        "collectedAt", "collectedBy", "comments", "history", "presented", "page",
+        "collectedAt", "collectedBy", "comments", "history", "presented", "page", "people",
     ]
 
     // Forgiving in one direction only: a field that is missing takes its default,
@@ -125,6 +128,7 @@ public struct Sidecar: Codable, Equatable, Sendable {
         history = try field("history", or: [])
         presented = try optional("presented")
         page = try optional("page")
+        people = try field("people", or: [:])
         for key in c.allKeys where !Self.known.contains(key.stringValue) {
             extra[key.stringValue] = try c.decode(JSONValue.self, forKey: key)
         }
@@ -148,6 +152,7 @@ public struct Sidecar: Codable, Equatable, Sendable {
         try c.encode(history, forKey: .named("history"))
         try c.encodeIfPresent(presented, forKey: .named("presented"))
         try c.encodeIfPresent(page, forKey: .named("page"))
+        if !people.isEmpty { try c.encode(people, forKey: .named("people")) }
         for (key, value) in extra { try c.encode(value, forKey: .named(key)) }
     }
 
@@ -194,6 +199,29 @@ public struct Sidecar: Codable, Equatable, Sendable {
         collectedBy = session
     }
 
+    public func name(of person: String?) -> String? {
+        guard let person else { return nil }
+        guard let name = people[person]?.name else { return String(person.prefix { $0 != "@" }) }
+        return people.values.filter { $0.name == name }.count > 1 ? "\(name) (\(person))" : name
+    }
+
+    public func picks(except login: String? = nil) -> String {
+        people.filter { $0.key != login && !$0.value.answers.isEmpty }.sorted { $0.key < $1.key }.map { login, person in
+            " \(name(of: login) ?? login) has \(person.sentAt == nil ? "picked" : "answered") \(JSON.string(JSONValue.object(person.answers), pretty: false))."
+        }.joined()
+    }
+
+    public func handOver(_ file: String, from login: String, owner: String, cli: String) -> String {
+        guard let person = people[login], let name = name(of: login) else { return "" }
+        let notes = openComments.filter { $0.person == login }.count
+        var text = "Bridge: \(name) answered \(file) (version \(version)): \(JSON.string(JSONValue.object(person.answers), pretty: false)). The user shared this page with \(name) and wants you to act on the answer straight away."
+        text += answers.isEmpty ? " \(owner) has not picked anything yet." : " \(owner) has \(answered ? "answered" : "picked") \(JSON.string(JSONValue.object(answers), pretty: false))."
+        text += picks(except: login)
+        if notes > 0 { text += " \(name) pinned \(notes) note\(notes == 1 ? "" : "s"); read \(notes == 1 ? "it" : "them") with `\(cli) --pins \(file)`." }
+        text += " Full answer, by person: `\(cli) --read \(file)`."
+        return text + (answered ? " Act on it, then `\(cli) --cross \(file)`." : " Act on it, but leave the page on \(owner)'s list: only cross it once \(owner) has answered too.")
+    }
+
     public mutating func mark(_ id: String, done: Bool) {
         guard let i = comments.firstIndex(where: { $0.id == id }) else { return }
         comments[i].state = done ? "done" : "open"
@@ -226,6 +254,7 @@ public struct Sidecar: Codable, Equatable, Sendable {
         if !history.isEmpty, !Paths.inDrafts(file) { text += " What they answered on earlier versions is under `history` in --read." }
         if !withdrawn.isEmpty { text += " They withdrew their answer to \(withdrawn.joined(separator: ", "))." }
         let left = defaults.count
+        text += picks()
         if left > 0 { text += " \(left) control\(left == 1 ? " was" : "s were") left at the page's default (`defaults` in --read)." }
         let open = openComments.count
         if open > 0, Paths.inDrafts(file) { text += " They pointed at their screen with \(open) numbered note\(open == 1 ? "" : "s"); read them with `\(cli) --pins \(file)`: each note's `target` says what it points at, and `picture` is the window or area under it with the note's number drawn on it." }

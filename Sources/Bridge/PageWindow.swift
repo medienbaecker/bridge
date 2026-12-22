@@ -51,7 +51,7 @@ final class PageWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.flexibleSpace, MainWindow.point, .space, MainWindow.send]
+        [.flexibleSpace, MainWindow.share, .space, MainWindow.point, .space, MainWindow.send]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -65,6 +65,7 @@ final class PageWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         item.action = #selector(toolbarAction(_:))
         switch id {
         case MainWindow.point: item.label = "Point"; item.image = MainWindow.symbol("mappin.and.ellipse", "Point")
+        case MainWindow.share: item.label = "Share"; MainWindow.styleShare(item, for: page)
         case MainWindow.send: MainWindow.styleSend(item, "Send")
         default: return nil
         }
@@ -75,6 +76,7 @@ final class PageWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         switch item.itemIdentifier {
         case MainWindow.send: return MainWindow.validateSend(item, for: page)
         case MainWindow.point: MainWindow.stylePoint(item, for: page); return true
+        case MainWindow.share: MainWindow.styleShare(item, for: page); return page.canShare
         default: return true
         }
     }
@@ -102,7 +104,7 @@ final class PageWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         case "next-page", "previous-page": return false
         case "remove":
             item.title = Paths.owned(page.location) ? "Move to Trash" : "Remove from List"
-            return entry != nil
+            return entry != nil && entry?.person == nil
         default: return page.canPerform(command) ?? (NSApp.delegate as? AppDelegate)?.validateMenuItem(item) ?? false
         }
     }
@@ -111,6 +113,7 @@ final class PageWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         let app = NSApp.delegate as? AppDelegate
         switch command {
         case "point": MainWindow.point(page)
+        case "share": app?.window.clickShare(page, in: window)
         case "send": app?.window.send(page, from: window)
         case "cross": app?.window.cross([page.location], true)
         case "uncross": app?.window.cross([page.location], false)

@@ -8,6 +8,8 @@ bridge --read   <file>                 what they have answered so far, JSON, no 
 bridge --wait   <file> --timeout 900   block until they click Send (or close), then print
 bridge --cross  <file>                 done with it: it folds away under "Crossed"
 bridge --uncross <file>                bring it back
+bridge --share <file>                  let others on the user's Tailscale open the page and answer it; prints the link. Only when the user asks
+bridge --unshare <file>                stop that
 bridge --remove <file>                 take it off their list entirely (rare)
 bridge --reset <file>                  remove it and forget their answers and history: the next present is version 1
 bridge --state                         what the app is showing right now, JSON
@@ -75,8 +77,9 @@ broken in the user's window; fix it before they look.
   "withdrawn": [ "tone" ],                                            // answered at the last Send, taken back since; only when there is one
   "sent": "2026-09-20T13:31:32Z",
   "comments": [                                                       // the notes on a draft, or pinned to this page; see --pins
-    { "id": "3f9a1c2b", "text": "too heavy at phone width", "target": "button \"Theme\" · Helium · http://…", "state": "open | done", "version": 1 }
+    { "id": "3f9a1c2b", "text": "too heavy at phone width", "target": "button \"Theme\" · Helium · http://…", "state": "open | done", "version": 1 }   // "by": "Yoshie" when someone else wrote it
   ],
+  "people": { "Yoshie": { "status": "open | sent", "answers": { "layout": "list" } } },   // others on a shared page; never mixed into answers
   "history": [ { "version": 1, "answers": { "layout": "list" } } ],   // earlier versions' answers; never current
   "ground": { "repo": "/Users/…/site", "branch": "main", "commit": "cfa73c0", "headMoved": 3 }
 }

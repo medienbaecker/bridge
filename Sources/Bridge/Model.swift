@@ -68,13 +68,15 @@ final class Model {
     var waiters: [Waiter] = []
     var agents: [String: ClaudeSessions.Live] = [:]
     var webServer: WebServer?
+    var neighbours: Neighbours?
 
     func life(of session: String) -> ClaudeSessions.Life { ClaudeSessions.life(of: session, in: agents) }
 
     var selectedPage: Page? { selected.map { page(for: $0) } }
 
     func status(of entry: BridgeEntry) -> String {
-        pages[entry.location]?.sidecar.status ?? Sidecar.peek(Paths.sidecar(for: entry.location)).status
+        if entry.person != nil { return entry.answered == true ? "sent" : "open" }
+        return pages[entry.location]?.sidecar.status ?? Sidecar.peek(Paths.sidecar(for: entry.location)).status
     }
 
     func bridges(in scope: Scope) -> [BridgeEntry] {
@@ -118,6 +120,7 @@ final class Model {
     }
 
     func unheard(_ entry: BridgeEntry) -> String? {
+        if entry.person != nil { return neighbours?.isAwake(entry.location) == true ? nil : "asleep" }
         guard !isDraft(entry), !entry.crossed, status(of: entry) == "open", !listening(entry) else { return nil }
         return life(of: entry.session) == .gone ? "session ended" : "no agent waiting"
     }
@@ -130,7 +133,7 @@ final class Model {
 
 
     func attended(_ entry: BridgeEntry) -> Bool {
-        life(of: entry.session) != .gone
+        entry.person != nil || life(of: entry.session) != .gone
     }
 
     @discardableResult
@@ -139,7 +142,7 @@ final class Model {
         guard endedAfter > 0 else { return 0 }
         let now = Date()
         let ended = listing.bridges.filter { entry in
-            !entry.crossed && !isDraft(entry) && now.timeIntervalSince(entry.presentedAt) > endedAfter
+            !entry.crossed && entry.person == nil && !isDraft(entry) && now.timeIntervalSince(entry.presentedAt) > endedAfter
                 && life(of: entry.session) == .gone
         }
         if !ended.isEmpty { cross(ended.map(\.location), true) }
@@ -217,6 +220,12 @@ final class Model {
 
 
     func deliver(_ page: Page) {
+        var told = false
+        for login in page.sidecar.people.filter({ $0.value.waitsForAgent }).keys.sorted() where handOver(page.sidecar, from: login, of: page.location) {
+            page.sidecar.people[login]?.collectedAt = Date()
+            told = true
+        }
+        if told { page.save() }
         guard let session = handOver(page.sidecar, of: page.location) else { return }
         page.collected(by: session)
     }
@@ -224,6 +233,10 @@ final class Model {
     func deliver(_ location: String) {
         if let page = pages[location] { return deliver(page) }
         let url = Paths.sidecar(for: location)
+        let sidecar = Sidecar.peek(url)
+        for login in sidecar.people.filter({ $0.value.waitsForAgent }).keys where handOver(sidecar, from: login, of: location) {
+            try? Sidecar.modify(url) { $0.people[login]?.collectedAt = Date() }
+        }
         guard let session = handOver(Sidecar.peek(url), of: location) else { return }
         try? Sidecar.modify(url) { $0.collect(by: session) }
     }
@@ -254,6 +267,11 @@ final class Model {
               let agent = agents[session] ?? ClaudeSessions.live()[session],
               ClaudeSessions.post(s.handOver(location, cli: Flavor.name), to: agent) else { return nil }
         return session
+    }
+
+    private func handOver(_ s: Sidecar, from login: String, of location: String) -> Bool {
+        guard let session = s.presented?.session, let agent = agents[session] ?? ClaudeSessions.live()[session] else { return false }
+        return ClaudeSessions.post(s.handOver(location, from: login, owner: Settings.ownerName, cli: Flavor.name), to: agent)
     }
 
     func hand(_ location: String, to session: String) {
@@ -343,6 +361,17 @@ final class Model {
         changed()
     }
 
+    func canShare(_ location: String) -> Bool {
+        listing.entry(location).map { !isDraft($0) && Kind.of(location) != .url } == true && FileManager.default.fileExists(atPath: location)
+    }
+
+    func share(_ location: String, _ shared: Bool) {
+        listing.update(location) { $0.shared = shared ? true : nil }
+        if !shared { webServer?.dropVisitors(from: location) }
+        pages[location]?.share(redraw: true)
+        changed()
+    }
+
     func remove(_ location: String) {
         forget(location)
         changed()
@@ -351,6 +380,7 @@ final class Model {
     func forget(_ location: String) {
         Notify.withdraw(listing.entry(location))
         listing.bridges.removeAll { $0.location == location }
+        webServer?.dropVisitors(from: location)
         close(location)
         lastShown[location] = nil
         if selected == location { selected = nil; settleSelection() }

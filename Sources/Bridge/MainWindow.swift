@@ -46,6 +46,7 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
     static let newBridge = NSToolbarItem.Identifier("new")
     static let point = NSToolbarItem.Identifier("point")
     static let send = NSToolbarItem.Identifier("send")
+    static let share = NSToolbarItem.Identifier("share")
     static let search = NSToolbarItem.Identifier("search")
 
     init(model: Model) {
@@ -189,7 +190,7 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
     let docTitleView = TitleLabel()
 
     var toolbarItems: [NSToolbarItem] {
-        (window?.toolbar?.items ?? []).filter { [Self.newBridge, Self.point, Self.send].contains($0.itemIdentifier) }
+        (window?.toolbar?.items ?? []).filter { [Self.newBridge, Self.share, Self.point, Self.send].contains($0.itemIdentifier) }
     }
 
     var bannerText: String? { model.selectedPage?.bannerText }
@@ -309,7 +310,8 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
     }
 
     func remove(_ targets: [String]) {
-        let entries = targets.compactMap { model.listing.entry($0) }
+        let entries = targets.compactMap { model.listing.entry($0) }.filter { $0.person == nil }
+        let targets = entries.map(\.location)
         guard !entries.isEmpty else { return }
         let name = targets.allSatisfy(Paths.owned) ? "Move to Trash" : "Remove from List"
         let files = model.trash(targets)
@@ -396,7 +398,7 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         // AppKit puts the window title after the sidebar separator, over the list, and
         // handing that identifier to the second divider hangs the toolbar. So the
         // window's title is hidden and the toolbar carries its own two titles.
-        [.toggleSidebar, .sidebarTrackingSeparator, Self.search, Self.newBridge, Self.docTitle, .flexibleSpace, Self.point, .space, Self.send]
+        [.toggleSidebar, .sidebarTrackingSeparator, Self.search, Self.newBridge, Self.docTitle, .flexibleSpace, Self.share, .space, Self.point, .space, Self.send]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -435,6 +437,9 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         case Self.point:
             item.label = "Point"
             item.image = Self.symbol("mappin.and.ellipse", "Point")
+        case Self.share:
+            item.label = "Share"
+            Self.styleShare(item, for: nil)
         case Self.send:
             item.toolTip = "Send your answer"
             Self.styleSend(item, "Send")
@@ -476,6 +481,7 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         switch item.itemIdentifier {
         case Self.send: return Self.validateSend(item, for: shownPage)
         case Self.point: Self.stylePoint(item, for: shownPage); return true
+        case Self.share: Self.styleShare(item, for: shownPage); return shownPage?.canShare == true
         default: return true
         }
     }
@@ -491,6 +497,57 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         item.toolTip = page?.canPin == true ? (on ? "Stop pinning notes on this page" : "Pin notes on this page") : "Point at something on screen"
     }
 
+    static let pasteboard = Env.test ? NSPasteboard(name: .init("com.medienbaecker.bridge.test")) : .general
+
+    static let sharedToolTip = "Shared: others on your Tailscale can open this page"
+
+    static func styleShare(_ item: NSToolbarItem, for page: Page?) {
+        let on = page?.shared == true
+        item.image = symbol(on ? "person.2.fill" : "person.2", "Share")
+        item.toolTip = on ? sharedToolTip : "Share this page and copy its link"
+    }
+
+    func clickShare(_ page: Page, in window: NSWindow?) {
+        let link = model.webServer?.link(to: page.location)
+        if !page.shared { _ = share(page.location, link == nil ? "settings" : "share"); return }
+        let menu = NSMenu()
+        func add(_ title: String, _ command: String) {
+            let item = menu.addItem(withTitle: title, action: #selector(shareCommand(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = [command, page.location]
+        }
+        if link == nil { add("Set Up Sharing in Settings…", "settings") } else { add("Copy Link", "share") }
+        add("Stop Sharing", "unshare")
+        guard let window, let button = Self.shareButton(in: window.contentView?.superview) else { return }
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.isFlipped ? button.bounds.maxY : 0), in: button)
+    }
+
+    static func shareButton(in view: NSView?) -> NSView? {
+        guard let view else { return nil }
+        if view.toolTip == sharedToolTip { return view }
+        return view.subviews.lazy.compactMap { shareButton(in: $0) }.first
+    }
+
+    @objc func shareCommand(_ sender: NSMenuItem) {
+        guard let pair = sender.representedObject as? [String], pair.count == 2 else { return }
+        _ = share(pair[1], pair[0])
+    }
+
+    func share(_ location: String, _ command: String) -> Bool {
+        switch command {
+        case "settings": (NSApp.delegate as? AppDelegate)?.showSettings()
+        case "unshare": model.share(location, false)
+        default:
+            let already = model.listing.entry(location)?.shared == true
+            model.share(location, true)
+            guard let link = model.webServer?.link(to: location) else { return false }
+            Self.pasteboard.clearContents()
+            Self.pasteboard.setString(link, forType: .string)
+            model.pages[location]?.call("__bridge.toast(text)", ["text": already ? "Link copied" : "Shared, link copied"])
+        }
+        return true
+    }
+
     static func validateSend(_ item: NSToolbarItem, for page: Page?) -> Bool {
         styleSend(item, page?.sendLabel ?? "Send")
         item.toolTip = page.map { $0.isDraft ? "Pick the agent it goes to" : $0.sendToolTip } ?? "Send your answer"
@@ -498,7 +555,7 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
     }
 
     static func canSend(_ page: Page) -> Bool {
-        page.isDraft ? !page.sidecar.blank : page.viewingVersion == nil
+        page.isDraft ? !page.sidecar.blank : page.viewingVersion == nil && page.person == nil
     }
 
     @objc func fitSearchAfterLayout() {
@@ -566,7 +623,7 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
             return true
         case "remove":
             item.title = page.map { targets($0).allSatisfy(Paths.owned) } ?? false ? "Move to Trash" : "Remove from List"
-            return entry != nil
+            return entry != nil && entry?.person == nil
         case "send": return Freeze.current == nil && toolbarItems.first { $0.itemIdentifier.rawValue == command }.map(validateToolbarItem) ?? false
         case "zoom-in", "zoom-out", "zoom-reset": return shownPage != nil
         case "window": return page != nil
@@ -593,6 +650,8 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         case "settings": (NSApp.delegate as? AppDelegate)?.showSettings(); return true
         case "freeze": (NSApp.delegate as? AppDelegate)?.freeze(fromBridge: argument == "front"); return true
         case "point": Self.point(shownPage); return true
+        case "unshare-page": guard let page = shownPage else { return false }; return share(page.location, "unshare")
+        case "share": guard let page = shownPage else { return false }; clickShare(page, in: window); return true
         case "banner-answer": guard let page = shownPage, let argument else { return false }; page.answer(argument); return true
         case "freeze-mark":
             let n = (argument ?? "").split(separator: " ").compactMap { Double($0) }
@@ -733,6 +792,15 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
             guard let event = NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return false }
             sidebar.outline.mouseDown(with: event)
             return true
+        case "click":
+            guard let argument, let window else { return false }
+            let at = argument.split(separator: " ").compactMap { Double($0) }
+            let web = page.webView, top = at[1] + web.obscuredContentInsets.top
+            let point = web.convert(NSPoint(x: at[0], y: web.isFlipped ? top : web.bounds.height - top), to: nil)
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                guard let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return false }
+                if type == .leftMouseDown { web.mouseDown(with: event) } else { web.mouseUp(with: event) }
+            }
         case "swipeopen":
             rowMenuTitles = sidebar.outline.swipeOpenTitles
         case "gesture":
@@ -927,6 +995,8 @@ final class ContentController: NSViewController {
 
     func show(page: Page?) {
         guard shown !== page else { return }
+        let before = shown
+        defer { for changed in [before, page].compactMap({ $0 }) { changed.model.webServer?.meet(on: changed.location) } }
         container.subviews.forEach { $0.removeFromSuperview() }
         shown = page
         findBar.close()

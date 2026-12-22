@@ -200,6 +200,7 @@ extension Model {
 
     func name(ofProject path: String, clashingWith projects: [String]) -> String {
         if path == Paths.drafts.path { return "Drafts" }
+        if path.hasPrefix(Self.personPrefix) { return String(path.dropFirst(Self.personPrefix.count)) }
         let name = (path as NSString).lastPathComponent
         guard projects.contains(where: { $0 != path && ($0 as NSString).lastPathComponent == name }) else { return Self.readable(name) }
         return Self.readable(name) + " (" + Self.readable(((path as NSString).deletingLastPathComponent as NSString).lastPathComponent) + ")"
@@ -264,7 +265,7 @@ final class ScopeCell: NSTableCellView {
     }
 
     func show(_ scope: Scope, model: Model) {
-        if case .project(let path) = scope, path != Paths.drafts.path { toolTip = path } else { toolTip = nil }
+        if case .project(let path) = scope, path != Paths.drafts.path, !path.hasPrefix(Model.personPrefix) { toolTip = path } else { toolTip = nil }
         name.textColor = .labelColor
         let symbol: String
         icon.contentTintColor = .secondaryLabelColor
@@ -272,7 +273,7 @@ final class ScopeCell: NSTableCellView {
         case .waiting: symbol = "tray.full"
         case .all: symbol = "tray.2"
         case .earlier: symbol = "clock"
-        case .project(let p): symbol = p == Paths.drafts.path ? "doc" : "folder"
+        case .project(let p): symbol = p == Paths.drafts.path ? "doc" : p.hasPrefix(Model.personPrefix) ? "person" : "folder"
         }
         icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: Self.name(of: scope, model: model))?.withSymbolConfiguration(.init(pointSize: 13, weight: .regular))
         name.stringValue = Self.name(of: scope, model: model)

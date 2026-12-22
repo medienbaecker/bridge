@@ -183,6 +183,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             model.cross([loc], true); reply(.ok(.null))
         case .uncross(let loc):
             model.cross([loc], false); reply(.ok(.null))
+        case .share(let loc, let shared):
+            guard !shared || model.canShare(loc) else { return reply(.error("only a page made from a file can be shared")) }
+            model.share(loc, shared); reply(.ok(shared ? model.webServer?.link(to: loc).map { .string($0) } ?? .null : .null))
         case .remove(let loc):
             model.remove(loc); reply(.ok(.null))
         case .reset(let loc):
@@ -328,6 +331,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         out["crossedShown"] = .bool(model.showCrossed)
         out["find"] = .object(["shown": .bool(window.content.findBar.shown), "text": .string(window.content.findBar.field.stringValue), "found": window.content.findBar.found.map { .bool($0) } ?? .null, "status": .string(window.content.findBar.status.stringValue)])
         out["badge"] = .string(NSApp.dockTile.badgeLabel ?? "")
+        if Env.test { out["shareLink"] = MainWindow.pasteboard.string(forType: .string).map { .string($0) } ?? .null }
         out["emptyPane"] = .bool(window.content.emptyShown)
         out["listEmpty"] = .string(window.sidebar.emptyText)
         out["query"] = .string(model.query)
@@ -359,7 +363,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                 "bridges": .array(model.listing.bridges.filter { $0.project == project }.sorted { $0.presentedAt > $1.presentedAt }.map { b in
                     .object([
                         "title": .string(b.title), "location": .string(b.location), "unread": .bool(b.unread),
-                        "crossed": .bool(b.crossed), "status": .string(model.pages[b.location]?.sidecar.status ?? Sidecar.peek(Paths.sidecar(for: b.location)).status),
+                        "crossed": .bool(b.crossed), "status": .string(model.status(of: b)),
                         "row": .string(window.sidebar.rowText(for: b)),
                         "subtitle": window.sidebar.subtitle(for: b).map { JSONValue.string($0) } ?? .null,
                         "listening": .bool(model.listening(b)),

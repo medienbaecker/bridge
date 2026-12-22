@@ -3,6 +3,7 @@
   const app = window.webkit?.messageHandlers?.phone;
   const page = decodeURIComponent(location.pathname.slice(2));
   const client = crypto.randomUUID();
+  const device = localStorage.bridgeDevice ||= crypto.randomUUID();
   const query = `page=${encodeURIComponent(page)}&client=${client}`;
   const loaded = {};
   const load = (src) => loaded[src] ||= new Promise((resolve, reject) => {
@@ -10,20 +11,29 @@
     document.head.appendChild(script);
   });
 
+  const deliver = async (body) => {
+    const response = await fetch(`/message?${query}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+    if (!response.ok) throw new Error(await response.text());
+    const reply = await response.json();
+    if (reply.error) throw new Error(reply.error);
+    return reply.value;
+  };
+
+  let previous = Promise.resolve();
   globalThis.__bridgeRemote = {
     async postMessage(message) {
       if (message.type === 'pele') return load(`/bridge/pele.js?v=${globalThis.__bridgePhone.version}`);
-      const response = await fetch(`/message?${query}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(message) });
-      if (!response.ok) throw new Error(await response.text());
-      const reply = await response.json();
-      if (reply.error) throw new Error(reply.error);
-      return reply.value;
+      const body = JSON.stringify(message);
+      if (message.type === 'cursor') return deliver(body);
+      const delivery = previous.then(() => deliver(body));
+      previous = delivery.catch(() => {});
+      return delivery;
     },
   };
 
   const AsyncFunction = (async () => {}).constructor;
   let opened = false;
-  const events = new EventSource(`/events?${query}`);
+  const events = new EventSource(`/events?${query}&device=${device}`);
   events.onopen = () => { if (opened) location.reload(); opened = true; };
   events.onmessage = (e) => {
     const { code, args } = JSON.parse(e.data);

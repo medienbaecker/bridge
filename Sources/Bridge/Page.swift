@@ -9,7 +9,16 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
         let web = Bundle.module.url(forResource: "web", withExtension: nil)!
         func read(_ name: String) -> String { (try? String(contentsOf: web.appendingPathComponent(name), encoding: .utf8)) ?? "" }
         let css = ["page": read("page.css"), "ui": read("ui.css")]
-        return "const __BRIDGE_CSS = \(JSON.string(css, pretty: false));\n" + read("idiomorph.js") + "\n" + read("marked.js") + "\n" + read("prism.js") + "\n" + read("diff.js") + "\n" + read("bridge.js")
+        return "const __BRIDGE_CSS = \(JSON.string(css, pretty: false));\nconst __BRIDGE_ARROW = \(JSON.string(arrow, pretty: false));\n" + read("idiomorph.js") + "\n" + read("marked.js") + "\n" + read("prism.js") + "\n" + read("diff.js") + "\n" + read("bridge.js")
+    }()
+    static let arrow: [String: JSONValue] = {
+        let cursor = NSCursor.arrow
+        var rect = NSRect(origin: .zero, size: cursor.image.size)
+        guard let image = cursor.image.cgImage(forProposedRect: &rect, context: nil, hints: [.ctm: AffineTransform(scale: 2)]),
+              let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else { return [:] }
+        return ["url": .string("data:image/png;base64," + png.base64EncodedString()),
+                "width": .number(cursor.image.size.width), "height": .number(cursor.image.size.height),
+                "x": .number(cursor.hotSpot.x), "y": .number(cursor.hotSpot.y)]
     }()
     static let pageAPI: String = {
         let web = Bundle.module.url(forResource: "web", withExtension: nil)!
@@ -148,6 +157,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
     func installScripts() {
         let controller = webView.configuration.userContentController
         controller.removeAllUserScripts()
+        guard person == nil else { return }
         var settings: [String: JSONValue] = ["local": .bool(kind != .url), "built": .bool(kind == .jsx), "freeze": .bool(freezing)]
         if kind == .mail { settings["mailFont"] = .string(Page.mailFont()) }
         let options = JSON.string(settings, pretty: false)
@@ -194,6 +204,10 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
 
     func load() {
         viewingVersion = nil
+        if !acts.isEmpty {
+            acts = []
+            model.webServer?.reload(location)
+        }
         crashedOut = false
         ready = false
         frames = []
@@ -212,6 +226,10 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
         }
         switch kind {
         case .url:
+            if let person, model.neighbours?.isAwake(location) != true {
+                webView.loadHTMLString("<!doctype html><html><head><title>\(WebServer.escape(title))</title><style>:root { color-scheme: light dark; font: 13px -apple-system; } body { display: grid; place-content: center; height: 90vh; margin: 0; color: GrayText; }</style></head><body><p>\(WebServer.escape(person))’s Mac is asleep. The page opens again when it wakes.</p></body></html>", baseURL: nil)
+                return
+            }
             if let url = URL(string: location) { webView.load(URLRequest(url: url)) }
         case .html:
             lastContent = try? Data(contentsOf: URL(fileURLWithPath: location))
@@ -257,7 +275,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
     }
 
     func closed() {
-        guard sidecar.status == "open", viewingVersion == nil else { return }
+        guard person == nil, sidecar.status == "open", viewingVersion == nil else { return }
         sidecar.status = "closed"
         sidecar.closedAt = Date()
         save()
@@ -328,13 +346,21 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
     }
 
     var origin: String?
+    var acts: [Act] = []
+    var actNumber = 0
 
     var shownVersion: Int? { origin == nil ? viewingVersion : nil }
 
-    func handle(_ body: [String: Any], frame: WKFrameInfo?, client: String? = nil, replyHandler: @escaping @MainActor (Any?, String?) -> Void) {
+    func handle(_ body: [String: Any], frame: WKFrameInfo?, client: String? = nil, visitor: Visitor? = nil, replyHandler: @escaping @MainActor (Any?, String?) -> Void) {
         guard let type = body["type"] as? String else { replyHandler(nil, "bad message"); return }
         origin = client
         defer { origin = nil }
+        if type == "act" {
+            repeated(body["acts"] as? [[String: Any]] ?? [], by: visitor?.login, from: client)
+            replyHandler(nil, nil)
+            return
+        }
+        if let visitor, answered(by: visitor, type, body, replyHandler) { return }
         switch type {
         case "ready":
             if client == nil {
@@ -352,7 +378,10 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
                 applyShape(shape, questions: body["questions"] as? [String] ?? [], api: body["api"] as? [String] ?? [])
                 offers = (body["offers"] as? [[String]] ?? []).compactMap { $0.count == 2 ? ($0[0], $0[1]) : nil }
             }
-            replyHandler(readyPayload(viewing: shownVersion), nil)
+            var payload = readyPayload(viewing: shownVersion, visitor: visitor)
+            if type == "ready" { payload["acts"] = acts.map { $0.seen(by: visitor?.login) } }
+            replyHandler(payload, nil)
+            model.webServer?.meet(on: location)
         case "frame-ready":
             if let frame, !frame.isMainFrame {
                 frames.removeAll { $0.request.url == frame.request.url }
@@ -401,6 +430,14 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
             replyHandler(nil, nil)
         case "propose":
             if case .object(let values) = JSONValue(any: body["values"] ?? NSNull()) { propose(values) }
+            replyHandler(nil, nil)
+        case "cursor":
+            let device = client == nil ? "Mac" : body["touch"] as? Bool == true ? "Phone" : "Browser"
+            let id = model.webServer?.device(of: client) ?? client ?? ""
+            let mine = cursor(body, id: id, name: device, colour: 0)
+            if client != nil { call("__bridge.point(cursor)", ["cursor": mine]) }
+            model.webServer?.cursor(mine, on: location, except: client, for: .owner)
+            model.webServer?.cursor(cursor(body, id: id, name: Settings.ownerName, colour: 0), on: location, except: client, for: .visitors)
             replyHandler(nil, nil)
         case "send":
             send()
@@ -485,20 +522,121 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
         }
     }
 
-    func readyPayload(viewing: Int?) -> [String: Any] {
-        var answers = sidecar.answers
+    func answers(of visitor: Visitor?) -> [String: JSONValue] {
+        visitor.map { sidecar.people[$0.login]?.answers ?? [:] } ?? sidecar.answers
+    }
+
+    func readyPayload(viewing: Int?, visitor: Visitor? = nil) -> [String: Any] {
+        var answers = answers(of: visitor)
         if let v = viewing, let h = sidecar.history.first(where: { $0.n == v }) { answers = Sidecar.own(h) }
         var previous: [String: JSONValue]? = nil
-        if viewing == nil, sidecar.version > 1, let last = sidecar.history.last { previous = Sidecar.own(last) }
+        if viewing == nil, sidecar.version > 1, let last = sidecar.history.last { previous = visitor.map { last.people?[$0.login]?.answers ?? [:] } ?? Sidecar.own(last) }
         return [
             "answers": any(.object(answers)),
             "previous": previous.map { any(.object($0)) } ?? NSNull(),
-            "status": sidecar.status,
+            "status": visitor.map { sidecar.people[$0.login]?.sentAt == nil ? "open" : "sent" } ?? sidecar.status,
             "readOnly": viewing != nil || unreadable != nil || missing,
             "version": sidecar.version,
             "proposed": any(.object(sidecar.proposed)),
-            "pins": pinsJSON(),
+            "pins": pinsJSON(for: visitor),
+            "people": peopleJSON(except: visitor),
         ]
+    }
+
+    var person: String? { model.listing.entry(location)?.person }
+
+    var shared: Bool { model.listing.entry(location)?.shared == true }
+
+    func peopleJSON(except visitor: Visitor?) -> [Any] {
+        var people: [[String: Any]] = sidecar.people.filter { $0.key != visitor?.login }.sorted { $0.key < $1.key }.map { _, person in
+            ["name": person.name, "colour": person.colour, "answers": any(.object(person.answers)), "sent": person.sentAt != nil]
+        }
+        if visitor != nil { people.append(["name": Settings.ownerName, "colour": 0, "answers": any(.object(sidecar.answers)), "sent": sidecar.answered]) }
+        return people
+    }
+
+    func cursor(_ body: [String: Any], id: String, name: String, colour: Int) -> [String: Any] {
+        ["id": id, "name": name, "colour": colour, "anchor": body["anchor"] ?? NSNull(), "selection": body["selection"] ?? NSNull(),
+         "touch": body["touch"] as? Bool == true, "tapped": body["tapped"] as? Bool == true, "at": body["at"] as? Double ?? 0, "view": body["view"] ?? NSNull(), "trail": body["trail"] ?? NSNull()]
+    }
+
+    func point(_ cursor: [String: Any], except client: String?) {
+        if client != nil { call("__bridge.point(cursor)", ["cursor": cursor]) }
+        model.webServer?.cursor(cursor, on: location, except: client)
+    }
+
+    struct Act {
+        let number: Int
+        let by: String?
+        let body: [String: Any]
+
+        func seen(by login: String?) -> [String: Any] {
+            body.merging(["number": number, "own": by == login]) { _, new in new }
+        }
+
+        func replaces(_ earlier: Act) -> Bool {
+            guard let kind = body["kind"] as? String, let before = earlier.body["kind"] as? String, body["path"] as? [Int] == earlier.body["path"] as? [Int] else { return false }
+            return kind == before && ["field", "scroll", "move", "dragover"].contains(kind)
+        }
+    }
+
+    func repeated(_ bodies: [[String: Any]], by login: String?, from client: String?) {
+        let new = bodies.enumerated().map { Act(number: actNumber + $0.offset + 1, by: login, body: $0.element) }
+        actNumber += new.count
+        for act in new {
+            if let last = acts.last, act.by == last.by, act.replaces(last) { acts.removeLast() }
+            acts.append(act)
+        }
+        acts.removeFirst(max(0, acts.count - 2000))
+        if client != nil, ready { call("__bridge.replay(acts)", ["acts": new.map { $0.seen(by: nil) }]) }
+        model.webServer?.act(new, on: location, except: client)
+    }
+
+    func answered(by visitor: Visitor, _ type: String, _ body: [String: Any], _ replyHandler: @escaping @MainActor (Any?, String?) -> Void) -> Bool {
+        var person = sidecar.people[visitor.login] ?? Person(name: visitor.name, colour: (sidecar.people.values.map(\.colour).max() ?? 0) + 1)
+        person.name = visitor.name
+        if sidecar.people[visitor.login] == nil { keep(person, of: visitor) }
+        let mine = sidecar.comments.first { $0.id == body["id"] as? String && $0.person == visitor.login } != nil
+        switch type {
+        case "record":
+            guard let key = body["key"] as? String else { break }
+            person.answers[key] = body["clear"] as? Bool == true ? nil : JSONValue(any: body["value"] ?? NSNull())
+            person.sentAt = nil
+            keep(person, of: visitor)
+        case "send":
+            person.sentAt = Date()
+            keep(person, of: visitor)
+        case "cursor":
+            point(cursor(body, id: model.webServer?.device(of: origin) ?? origin ?? "", name: visitor.name, colour: person.colour), except: origin)
+        case "pin":
+            person.sentAt = nil
+            sidecar.people[visitor.login] = person
+            addComment(anchor: JSONValue(any: body["anchor"] ?? NSNull()), target: body["target"] as? String ?? "", text: body["text"] as? String ?? "", by: visitor)
+            replyHandler(["notes": pinsJSON(for: visitor)], nil)
+            return true
+        case "note":
+            if mine, let id = body["id"] as? String {
+                person.sentAt = nil
+                sidecar.people[visitor.login] = person
+                switch body["action"] as? String {
+                case "move": moveComment(id, anchor: JSONValue(any: body["anchor"] ?? NSNull()), target: body["target"] as? String ?? "", by: visitor)
+                case "edit": editComment(id, text: body["text"] as? String ?? "", by: visitor)
+                default: deleteComment(id, by: visitor)
+                }
+            }
+            replyHandler(pinsJSON(for: visitor), nil)
+            return true
+        default:
+            return false
+        }
+        replyHandler(nil, nil)
+        return true
+    }
+
+    func keep(_ person: Person, of visitor: Visitor) {
+        sidecar.people[visitor.login] = person
+        save()
+        model.onChange()
     }
 
     func any(_ v: JSONValue) -> Any {
@@ -617,9 +755,11 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try? versionContent?.write(to: dir.appendingPathComponent("\(sidecar.version).html"))
         versionContent = lastContent
-        let old = Version(n: sidecar.version, fingerprint: sidecar.fingerprint ?? "", at: sidecar.history.last?.at ?? sidecar.presented?.at ?? Date(),
+        var old = Version(n: sidecar.version, fingerprint: sidecar.fingerprint ?? "", at: sidecar.history.last?.at ?? sidecar.presented?.at ?? Date(),
                           answers: sidecar.answers, sentAt: sidecar.sentAt, questions: sidecar.questions)
+        if !sidecar.people.isEmpty { old.people = sidecar.people }
         sidecar.history.append(old)
+        sidecar.people = sidecar.people.mapValues { Person(name: $0.name, colour: $0.colour) }
         let added = questions.filter { !old.questions.contains($0) }
         let removed = old.questions.filter { !questions.contains($0) }
         bump = (lastContent, Self.changes(from: before, to: shape, added: added, removed: removed))
@@ -781,33 +921,35 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
 
     // MARK: Notes
 
-    @discardableResult func addComment(anchor: JSONValue, target: String, text: String) -> String {
+    @discardableResult func addComment(anchor: JSONValue, target: String, text: String, by visitor: Visitor? = nil) -> String {
         let id = String(UUID().uuidString.prefix(8)).lowercased()
-        sidecar.comments.append(Comment(id: id, text: text, target: target, anchor: anchor, version: sidecar.version))
-        commentsChanged()
+        var comment = Comment(id: id, text: text, target: target, anchor: anchor, version: sidecar.version)
+        comment.person = visitor?.login
+        sidecar.comments.append(comment)
+        commentsChanged(by: visitor)
         return id
     }
 
-    func editComment(_ id: String, text: String) {
+    func editComment(_ id: String, text: String, by visitor: Visitor? = nil) {
         guard let i = sidecar.comments.firstIndex(where: { $0.id == id }) else { return }
         sidecar.comments[i].text = text
-        commentsChanged()
+        commentsChanged(by: visitor)
     }
 
-    func moveComment(_ id: String, anchor: JSONValue, target: String) {
+    func moveComment(_ id: String, anchor: JSONValue, target: String, by visitor: Visitor? = nil) {
         guard let i = sidecar.comments.firstIndex(where: { $0.id == id }) else { return }
         sidecar.comments[i].anchor = anchor
         sidecar.comments[i].target = target
-        commentsChanged()
+        commentsChanged(by: visitor)
     }
 
-    func deleteComment(_ id: String) {
+    func deleteComment(_ id: String, by visitor: Visitor? = nil) {
         sidecar.comments.removeAll { $0.id == id }
-        commentsChanged()
+        commentsChanged(by: visitor)
     }
 
-    func commentsChanged() {
-        reopen()
+    func commentsChanged(by visitor: Visitor? = nil) {
+        if visitor == nil { reopen() }
         save()
         model.onChange()
     }
@@ -819,7 +961,9 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
         showPins()
     }
 
-    var canPin: Bool { kind != .pdf && !isDraft && !missing && viewingVersion == nil }
+    var canShare: Bool { model.canShare(location) }
+
+    var canPin: Bool { kind != .pdf && person == nil && !isDraft && !missing && viewingVersion == nil }
 
     func togglePinning() {
         pinning.toggle()
@@ -827,8 +971,15 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
         model.onChange()
     }
 
-    func pinsJSON() -> [Any] {
-        sidecar.openComments.filter { Freeze.onElement($0.anchor) }.map { any(.object(["id": .string($0.id), "text": .string($0.text), "anchor": $0.anchor])) }
+    func pinsJSON(for visitor: Visitor? = nil) -> [Any] {
+        sidecar.openComments.filter { Freeze.onElement($0.anchor) }.map { note in
+            var pin: [String: JSONValue] = ["id": .string(note.id), "text": .string(note.text), "anchor": note.anchor]
+            if note.person != visitor?.login {
+                pin["by"] = .string(sidecar.name(of: note.person) ?? Settings.ownerName)
+                pin["colour"] = .number(Double(note.person.flatMap { sidecar.people[$0]?.colour } ?? 0))
+            }
+            return any(.object(pin))
+        }
     }
 
     func showPins() {
@@ -880,19 +1031,20 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
         share()
     }
 
-    func share() {
+    func share(redraw: Bool = false) {
         guard let server = model.webServer, kind != .url else { return }
-        if origin != nil, ready { call("__bridge.apply(payload)", ["payload": readyPayload(viewing: viewingVersion)]) }
-        server.tell(location, "__bridge.apply(payload)", ["payload": readyPayload(viewing: nil)], except: origin)
+        if redraw || origin != nil, ready { call("__bridge.apply(payload)", ["payload": readyPayload(viewing: viewingVersion)]) }
+        server.apply(self, except: origin)
         showBanner()
         server.listChanged()
     }
 
     func showBanner() {
-        model.webServer?.tell(location, "__bridgePhone.show(banner)", ["banner": currentBanner ?? ""])
+        model.webServer?.tell(location, "__bridgePhone.show?.(banner)", ["banner": currentBanner ?? ""])
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if person != nil { ready = true; return }
         if kind == .url, !preview { let t = webView.title ?? ""; if !t.isEmpty { title = t; model.setTitle(t, for: location) } }
         if kind == .pdf { ready = true; model.onChange() }
     }

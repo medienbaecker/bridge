@@ -6,6 +6,7 @@ public enum Request: Codable, Sendable {
     case audit(location: String)
     case cross(location: String)
     case uncross(location: String)
+    case share(location: String, shared: Bool)
     case remove(location: String)
     case reset(location: String)
     case note(location: String, id: String, done: Bool)

@@ -13,6 +13,8 @@ bridge-dev --seed-from <flavour>        once, into an empty flavour: copy that f
 bridge-dev --wait   <file> [--timeout 900]   block until they click Send, then print
 bridge-dev --cross  <file>              done with it: take it off their list
 bridge-dev --uncross <file>             bring it back
+bridge-dev --share  <file>              let the other people on this Mac's Tailscale open it
+bridge-dev --unshare <file>             close it to them again
 bridge-dev --remove <file>              remove from the list entirely
 bridge-dev --reset  <file>              remove it and forget their record (answers, history, notes): the next present is version 1
 bridge-dev --lint   <file> [more files]   check a page before presenting it: unknown or colliding classes, colours with no dark variant, a pre that is really a table
@@ -138,13 +140,20 @@ func readOut(_ loc: String) -> JSONValue {
     if s.answered { collect(loc) }
     out["answers"] = .object(s.answers)
     out["defaults"] = .object(s.defaults)
+    if !s.people.isEmpty {
+        out["people"] = .object(Dictionary(s.people.map { login, person in
+            (s.name(of: login) ?? login, .object(["answers": .object(person.answers), "status": .string(person.sentAt == nil ? "open" : "sent")]))
+        }, uniquingKeysWith: { first, _ in first }))
+    }
     if !s.withdrawn.isEmpty { out["withdrawn"] = .array(s.withdrawn.map { .string($0) }) }
     if let t = s.sentAt { out["sent"] = .string(ISO8601DateFormatter().string(from: t)) }
     out["comments"] = .array(s.comments.map { c in
-        .object([
+        var comment: [String: JSONValue] = [
             "id": .string(c.id), "text": .string(c.text), "target": .string(c.target),
             "state": .string(c.state), "version": .number(Double(c.version)),
-        ])
+        ]
+        if let name = s.name(of: c.person) { comment["by"] = .string(name) }
+        return .object(comment)
     })
     if let g = s.presented?.ground {
         var ground: [String: JSONValue] = ["repo": .string(g.repo), "branch": .string(g.branch), "commit": .string(g.commit)]
@@ -223,19 +232,25 @@ case "--wait":
     }
     print(json: readOut(loc))
 
-case "--cross", "--uncross", "--remove", "--reset":
+case "--cross", "--uncross", "--share", "--unshare", "--remove", "--reset":
     let loc = location(args.dropFirst().first)
     if first != "--reset", Listing.load().entry(loc) == nil { fail("not in the list: \(loc)") }
     let request: Request = switch first {
     case "--cross": .cross(location: loc)
     case "--uncross": .uncross(location: loc)
+    case "--share": .share(location: loc, shared: true)
+    case "--unshare": .share(location: loc, shared: false)
     case "--remove": .remove(location: loc)
     default: .reset(location: loc)
     }
-    if Client.appIsRunning { _ = check(send(request)) }
-    else {
+    if Client.appIsRunning {
+        let reply = check(send(request))
+        if case .string(let link) = reply { print(link) }
+        else if first == "--share" { FileHandle.standardError.write(Data("bridge: shared, but nobody can open it yet: Bridge's settings say what is missing (serving turned on, Tailscale running)\n".utf8)) }
+    } else {
         var l = Listing.load()
         if first == "--remove" || first == "--reset" { l.bridges.removeAll { $0.location == loc } }
+        else if first == "--share" || first == "--unshare" { l.update(loc) { $0.shared = first == "--share" ? true : nil } }
         else { l.update(loc) { $0.crossed = first == "--cross" } }
         try? l.save()
         if first == "--reset" { try? FileManager.default.removeItem(at: Paths.sidecar(for: loc)) }
@@ -259,6 +274,7 @@ case "--pins":
     print(json: JSONValue.array(s.openComments.map { c in
         var out: [String: JSONValue] = ["id": .string(c.id), "text": .string(c.text), "target": .string(c.target)]
         if let picture = c.picture { out["picture"] = .string(picture) }
+        if let name = s.name(of: c.person) { out["by"] = .string(name) }
         if case .object(let anchor) = c.anchor, let selector = anchor["selector"] { out["element"] = selector }
         return .object(out)
     }))

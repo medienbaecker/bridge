@@ -36,6 +36,15 @@ enum Settings {
         ProcessInfo.processInfo.environment["BRIDGE_SERVE_PORT"].flatMap(UInt16.init) ?? servedPort
     }
 
+    static var owner: String? {
+        get { ProcessInfo.processInfo.environment["BRIDGE_OWNER"] ?? Model.remembered("owner") as? String }
+        set { Model.remember(newValue, "owner") }
+    }
+
+    static var ownerName: String {
+        Person.firstName(ProcessInfo.processInfo.environment["BRIDGE_OWNER_NAME"] ?? NSFullUserName(), login: NSUserName())
+    }
+
     static var servedPort: UInt16? {
         get { (Model.remembered("servedPort") as? Int).flatMap(UInt16.init(exactly:)) }
         set { Model.remember(newValue.map { Int($0) }, "servedPort") }
@@ -46,8 +55,14 @@ enum Settings {
         if serves {
             model.webServer = WebServer(model: model)
             model.webServer?.start()
+            model.neighbours = Neighbours(model: model)
+            model.neighbours?.start()
         } else {
             model.webServer?.stop()
+            model.neighbours?.stop()
+            model.neighbours = nil
+            for entry in model.listing.bridges where entry.person != nil { model.forget(entry.location) }
+            model.changed()
             model.webServer = nil
         }
     }

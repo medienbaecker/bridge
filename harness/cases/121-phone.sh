@@ -1,6 +1,7 @@
 #!/bin/bash
 source "$(dirname "$0")/../lib.sh"
 export BRIDGE_SERVE_PORT=$((48000 + RANDOM % 1000))
+export BRIDGE_OWNER="thomas@example.com"
 base="http://localhost:$BRIDGE_SERVE_PORT"
 page="$CASE_DIR/pages/phone.html"
 python3 -c 'import base64,sys; open(sys.argv[1],"wb").write(base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="))' "$CASE_DIR/pages/shot.png"
@@ -37,7 +38,7 @@ check "   a file elsewhere that the page's CSS names is served" "$(curl -s -o /d
 check "   a file elsewhere that the page never names is not" "$(curl -s -o /dev/null -w '%{http_code}' "$base$CASE_DIR/elsewhere/secret.txt")" "404"
 check "   nor one outside it" "$(curl -s -o /dev/null -w '%{http_code}' "$base/etc/hosts")" "404"
 check "   nor one reached through .." "$(curl -s -o /dev/null -w '%{http_code}' --path-as-is "$base$CASE_DIR/pages/../../../../../../etc/hosts")" "404"
-check "   a Tailscale host is served" "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: mac.tail1234.ts.net:8443' "$base/list.json")" "200"
+check "   a Tailscale host is served" "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: mac.tail1234.ts.net:8443' -H 'Tailscale-User-Login: thomas@example.com' "$base/list.json")" "200"
 check "   another Host is refused" "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example' "$base/list.json")" "421"
 check "   a stream for a page the phone may not open is refused" "$(curl -s -o /dev/null -w '%{http_code}' "$base/events?page=/etc/hosts&client=x")" "400"
 check "   a message that is not JSON is refused" "$(curl -s -o /dev/null -w '%{http_code}' -X POST --data '{"type":"send"}' "$base/message?page=$path&client=x")" "400"

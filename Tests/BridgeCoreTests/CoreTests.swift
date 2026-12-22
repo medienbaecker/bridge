@@ -458,3 +458,49 @@ private let kitOfShapes = ".options { } .draft { } .bars { } .bar { }"
     #expect(Paths.pagesFolder(of: pages + "/loose.html") == nil)
     #expect(Paths.pagesFolder(of: "/Users/x/Desktop/draft.txt") == nil)
 }
+
+@Test func aVisitorsNameComesFromTheHeaderOrTheLogin() {
+    #expect(Person.firstName("Yoshie Example", login: "y@example.com") == "Yoshie")
+    #expect(Person.firstName("=?utf-8?q?J=C3=BCrgen_M=C3=BCller?=", login: "j@example.com") == "Jürgen")
+    #expect(Person.firstName("=?utf-8?b?SsO8cmdlbg==?=", login: "j@example.com") == "Jürgen")
+    #expect(Person.firstName(nil, login: "mika@example.com") == "mika")
+    #expect(Person.firstName("", login: "mika@example.com") == "mika")
+    #expect(Person.firstName("The\u{a0}user", login: "x@example.com") == "The")
+    #expect(Person.firstName("A\u{0}b\nc", login: "x@example.com") == "Ab")
+}
+
+@Test func twoPeopleWithOneNameAreToldApart() {
+    var s = Sidecar()
+    s.people = ["a@x.com": Person(name: "Alex", colour: 1), "b@x.com": Person(name: "Alex", colour: 2), "m@x.com": Person(name: "Mika", colour: 3)]
+    #expect(s.name(of: "a@x.com") == "Alex (a@x.com)")
+    #expect(s.name(of: "m@x.com") == "Mika")
+}
+
+@Test func aVisitorsAnswerIsHandedOverUnderTheirName() throws {
+    var s = Sidecar()
+    var yoshie = Person(name: "Yoshie", colour: 1)
+    yoshie.answers = ["layout": .string("grid")]
+    yoshie.sentAt = Date()
+    s.people = ["y@example.com": yoshie]
+    let handOver = { (sidecar: Sidecar) in sidecar.handOver("/p/page.html", from: "y@example.com", owner: "Thomas", cli: "bridge") }
+    #expect(handOver(s).hasPrefix("Bridge: Yoshie answered /p/page.html (version 1): {\"layout\":\"grid\"}."))
+    #expect(handOver(s).contains("Thomas has not picked anything yet."))
+    #expect(handOver(s).contains("only cross it once Thomas has answered too"))
+    s.answers = ["layout": .string("list")]
+    s.status = "sent"
+    #expect(handOver(s).contains("Thomas has answered {\"layout\":\"list\"}."))
+    #expect(handOver(s).hasSuffix("then `bridge --cross /p/page.html`."))
+    #expect(!handOver(s).contains("y@example.com"))
+    #expect(s.handOver("/p/page.html", cli: "bridge").contains("Yoshie has answered {\"layout\":\"grid\"}."))
+    let decoder = JSONDecoder(), encoder = JSONEncoder()
+    #expect(try decoder.decode(Sidecar.self, from: encoder.encode(s)).people == s.people)
+}
+
+@Test func aPersonWaitsForTheAgentUntilCollected() {
+    var person = Person(name: "Yoshie", colour: 1)
+    #expect(!person.waitsForAgent)
+    person.sentAt = Date()
+    #expect(person.waitsForAgent)
+    person.collectedAt = Date().addingTimeInterval(1)
+    #expect(!person.waitsForAgent)
+}

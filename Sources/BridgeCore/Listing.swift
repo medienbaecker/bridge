@@ -37,6 +37,9 @@ public struct BridgeEntry: Codable, Equatable, Sendable, Identifiable {
     public var session: String
     public var links: String?
     public var site: String?
+    public var shared: Bool?
+    public var person: String?
+    public var answered: Bool?
 
     public init(location: String, project: String, session: String, at: Date = Date()) {
         self.id = Paths.id(for: location)

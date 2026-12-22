@@ -278,6 +278,19 @@ the message itself: each one's number, text, what was under it on screen
 little around it) with the note's number drawn on it. Read it. Answer in the
 terminal or with a page of your own.
 
+## When someone else answers
+
+The user can share a page with others from the window's Share button. When one
+of them presses Send you get "Bridge: Yoshie answered …", with that person's
+answers and what the user has picked so far. Act on it straight away, as you
+would on the user's own answer, and name the person in your reply. Their
+answers never overwrite the user's: `--read` keeps them under `people` by name,
+and `--pins` gives `by` for their notes. Where the two disagree, say so and let
+the user decide. Only cross the page once the user has answered too.
+
+`bridge --share <page>` shares a page and prints its link. Run it only when the
+user asks: everything on the page becomes visible to the others.
+
 ## Revising a page
 
 **Rewrite the same file.** Never `v2.html`. The window patches itself in place;

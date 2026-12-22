@@ -197,7 +197,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         if entries.contains(where: { $0.crossed }) { item("Uncross" + plural, "uncross") }
         menu.addItem(.separator())
         if targets.count == 1, entries.first?.kind != .url { item("Reveal in Finder", "reveal") }
-        item(targets.allSatisfy(Paths.owned) ? "Move to Trash" : "Remove from List", "remove")
+        if entries.contains(where: { $0.person == nil }) { item(targets.allSatisfy(Paths.owned) ? "Move to Trash" : "Remove from List", "remove") }
         return menu
     }
 
@@ -218,14 +218,14 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
                 self?.onRowCommand(entry.unread ? "read" : "unread", [location])
             }]
         }
-        return [
-            SwipeAction(title: Paths.owned(location) ? "Trash" : "Remove", symbol: "trash", color: .systemRed) { [weak self] in
-                self?.onRowCommand("remove", [location])
-            },
-            SwipeAction(title: entry.crossed ? "Uncross" : "Cross Off", symbol: entry.crossed ? "arrow.uturn.backward" : "checkmark", color: .systemGray) { [weak self] in
-                self?.onRowCommand(entry.crossed ? "uncross" : "cross", [location])
-            },
-        ]
+        let cross = SwipeAction(title: entry.crossed ? "Uncross" : "Cross Off", symbol: entry.crossed ? "arrow.uturn.backward" : "checkmark", color: .systemGray) { [weak self] in
+            self?.onRowCommand(entry.crossed ? "uncross" : "cross", [location])
+        }
+        guard entry.person == nil else { return [cross] }
+        let remove = SwipeAction(title: Paths.owned(location) ? "Trash" : "Remove", symbol: "trash", color: .systemRed) { [weak self] in
+            self?.onRowCommand("remove", [location])
+        }
+        return [remove, cross]
     }
 
     @objc func openClicked() {
@@ -256,8 +256,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
 
     func isWaiting(_ entry: BridgeEntry) -> Bool {
         guard !entry.crossed else { return false }
-        let status = model.pages[entry.location]?.sidecar.status ?? Sidecar.peek(Paths.sidecar(for: entry.location)).status
-        return status == "open"
+        return model.status(of: entry) == "open"
     }
 
     func refreshTimes() {

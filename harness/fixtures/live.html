@@ -1,0 +1,31 @@
+<!doctype html><html><head><title>Live</title><style>
+#track { width: 200px; height: 20px; background: #8884; touch-action: none; } #strip { width: 200px; overflow: auto; } #strip div { width: 900px; height: 20px; } .piece { margin-right: 4px; }
+</style></head><body>
+<h1>Live</h1>
+<p><label>Count <input type="range" id="count" min="1" max="9" value="5"></label> <output id="shown">5</output></p>
+<p><label>Screen <select id="screen"><option>Desktop</option><option>Phone</option></select></label> <label><input type="checkbox" id="dark"> Dark</label> <input id="name" aria-label="Name"></p>
+<div id="cards"></div>
+<p><button id="more">Add a card</button></p>
+<div id="track"></div>
+<div id="strip"><div></div></div>
+<details id="extra"><summary>More</summary>Lorem ipsum</details>
+<div id="sorted"><div draggable="true">Red</div><div draggable="true">Blue</div><div draggable="true">Green</div></div>
+<p><input id="word" aria-label="Word"> <button id="keep">Keep</button> <output id="kept"></output></p>
+<div data-record="layout" data-value="grid"><strong>Grid</strong> <span id="inner">off</span></div>
+<script>
+const at = (id) => document.getElementById(id);
+const add = () => { const card = document.createElement('button'); card.className = 'piece'; card.textContent = 'narrow'; at('cards').append(card); };
+add();
+at('count').addEventListener('input', () => { at('shown').textContent = at('count').value; });
+at('more').addEventListener('click', () => setTimeout(add, 60));
+at('cards').addEventListener('click', (event) => { if (event.target.matches('.piece')) event.target.textContent = event.target.textContent === 'narrow' ? 'wide' : 'narrow'; });
+at('inner').addEventListener('click', () => { at('inner').textContent = 'on'; });
+at('track').addEventListener('pointerdown', (event) => { at('track').setPointerCapture(event.pointerId); at('track').dataset.at = Math.round(event.offsetX / 20); });
+at('track').addEventListener('pointermove', (event) => { if (event.buttons) at('track').dataset.at = Math.round((event.clientX - at('track').getBoundingClientRect().left) / 20); });
+let dragged = null;
+at('sorted').addEventListener('dragstart', (event) => { dragged = event.target; });
+at('sorted').addEventListener('dragover', (event) => { event.preventDefault(); const items = [...at('sorted').children], over = event.target; if (over !== dragged && items.includes(over)) at('sorted').insertBefore(dragged, items.indexOf(over) > items.indexOf(dragged) ? over.nextSibling : over); });
+at('keep').addEventListener('click', () => { at('kept').textContent += at('word').value; });
+window.sorted = () => [...at('sorted').children].map((item) => item.textContent).join(' ') + ' ' + at('kept').textContent;
+window.look = () => [at('shown').textContent, at('screen').value, at('dark').checked, at('name').value, [...document.querySelectorAll('.piece')].map((card) => card.textContent).join('+'), at('track').dataset.at, Math.round(at('strip').scrollLeft / 100), at('extra').open, at('inner').textContent].join(' ');
+</script></body></html>

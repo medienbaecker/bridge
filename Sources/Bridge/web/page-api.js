@@ -31,6 +31,10 @@
     root.dataset.bridgeError = String(message) + where;
     document.dispatchEvent(new Event('bridge:error'));
   };
+  for (const name of ['setPointerCapture', 'releasePointerCapture']) {
+    const native = Element.prototype[name];
+    Element.prototype[name] = function (id) { if (id !== 990099) native.call(this, id); };
+  }
   window.addEventListener('error', (e) => {
     if (e.message === 'Script error.' && !e.lineno) report('a script from another origin threw, and WebKit hides its message: load it from a file beside the page to see the error and its line');
     else if (e.message) report(e.message, e.filename, e.lineno);
