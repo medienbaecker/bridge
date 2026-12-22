@@ -65,12 +65,14 @@ touch 1 row4 0.4 true
 check "5 a tap on a phone lands as a dot" "$(dot Yoshie)" "true  28"
 snap tap "Yoshie's fingertip dot"
 settle 1.7
-check "   then leaves a slim bar at the edge" "$(dot Yoshie)" "true beside 5"
-touch 2 row4 0.5 false
-check "   two phones on the same part don't cover each other" "$(js "@bridge const [a, b] = [...document.querySelectorAll('.bridge-cursor')].map((c) => c.getBoundingClientRect()); const [c, d] = [...document.querySelectorAll('.bridge-cursor span')].map((s) => s.getBoundingClientRect()); return (a.right <= b.left || b.right <= a.left) && (c.bottom <= d.top || d.bottom <= c.top)")" "true"
-snap phones "Two phones looking at the same part"
-touch 1 row110 0.5 false
-check "   and further down it points there" "$(arrows | grep -o 'Yoshie:[a-z]*')" "Yoshie:down"
+check "   then nothing stays at the edge while you see the same part" "$(arrows | grep -o 'Yoshie:[a-z]*')" "Yoshie:hidden"
+touch 1 row110 0.5 false; touch 2 row110 0.5 false
+check "   and further down it points there" "$(arrows)" "Mika:down Yoshie:down"
+check "   two phones further down don't cover each other" "$(js "@bridge const [a, b] = [...document.querySelectorAll('.bridge-cursor')].map((c) => c.getBoundingClientRect()); return a.height > 0 && b.height > 0 && (a.bottom <= b.top || b.bottom <= a.top)")" "true"
+snap phones "Two phones further down the page"
+js "document.querySelector('#row110').scrollIntoView({ block: 'center' }); return 1" >/dev/null; settle 0.6
+check "   and goes once you scroll there yourself" "$(arrows)" "Mika:hidden Yoshie:hidden"
+js "scrollTo(0, 0); return 1" >/dev/null; settle 0.4
 pointer 1 row4
 check "   a mouse brings the arrow back" "$(dot Yoshie)" "false  $(js "@bridge return Math.round(__BRIDGE_ARROW.width)")"
 post 1 '{"type":"cursor","anchor":{"selector":"#row4","tag":"p","classes":[],"index":0,"text":"","x":1,"y":0.5,"size":[1000,40],"dx":0,"dy":0,"width":1000},"selection":null}'; settle 0.3

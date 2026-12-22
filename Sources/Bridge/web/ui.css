@@ -268,8 +268,9 @@ code:is([data-quote], [data-quoted])::before { content: attr(data-quote) attr(da
 .bridge-said { padding: 10px 12px; font: 13px/1.45 -apple-system, system-ui, sans-serif; overflow-wrap: anywhere; }
 .bridge-said p { margin: 2px 0 0; }
 
-.bridge-cursor { position: fixed; top: 0; left: 0; z-index: 2147483001; margin: calc(-1 * var(--bridge-arrow-y)) 0 0 calc(-1 * var(--bridge-arrow-x)); pointer-events: none; will-change: translate; }
-.bridge-cursor[hidden] { display: none; }
+.bridge-cursor { position: fixed; top: 0; left: 0; z-index: 2147483001; margin: calc(-1 * var(--bridge-arrow-y)) 0 0 calc(-1 * var(--bridge-arrow-x)); pointer-events: none; will-change: translate; transition: opacity 180ms, display 180ms allow-discrete; }
+.bridge-cursor[hidden] { display: none; opacity: 0; }
+.bridge-cursor[data-touch][hidden] i { opacity: 0; }
 .bridge-cursor i { display: block; position: relative; width: var(--bridge-arrow-width); height: var(--bridge-arrow-height); }
 .bridge-cursor i::before, .bridge-cursor i::after { content: ""; position: absolute; inset: 0; mask: var(--bridge-arrow) 0 0 / 100% 100% no-repeat; }
 .bridge-cursor i::before { background: var(--bridge-person); }
@@ -285,10 +286,6 @@ code:is([data-quote], [data-quoted])::before { content: attr(data-quote) attr(da
 .bridge-cursor:not([data-off=""]) { margin: 0; pointer-events: auto; cursor: pointer; }
 .bridge-cursor:not([data-off=""]) i { display: none; }
 .bridge-cursor:not([data-off=""]) span { position: static; display: block; box-shadow: 0 2px 6px rgb(0 0 0 / 0.25); }
-.bridge-cursor[data-off="beside"] i { display: block; width: 5px; margin: 0; border-radius: 3px; background: var(--bridge-person); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.6); opacity: 0.45; transition: opacity 250ms; }
-.bridge-cursor[data-off="beside"] i::after { content: none; }
-.bridge-cursor[data-off="beside"] span { position: absolute; left: auto; right: 12px; top: calc(50% + 24px * var(--bridge-row)); translate: 0 -50%; opacity: 0; transition: opacity 250ms; }
-.bridge-cursor[data-off="beside"]:is([data-moving], [data-following], :hover) :is(i, span) { opacity: 1; }
 .bridge-cursor[data-off="up"] span::before { content: "↑ "; }
 .bridge-cursor[data-off="down"] span::before { content: "↓ "; }
 .bridge-cursor[data-off="left"] span::before { content: "← "; }
