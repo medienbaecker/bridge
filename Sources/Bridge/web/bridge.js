@@ -340,7 +340,7 @@ function __bridgeInit(options) {
 
   document.addEventListener('keydown', (e) => {
     const option = e.target.closest?.('[data-record][data-value]');
-    if (!acts.replaying && option && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); option.click(); }
+    if (!acts.replaying && option && !e.metaKey && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); option.click(); }
   });
 
   // In the documented radio card the label wraps only the title, so a click
@@ -1143,15 +1143,17 @@ function __bridgeInit(options) {
   let pressed = null;
   let drawing = null;
   document.addEventListener('click', (e) => {
-    if (acts.replaying || !pins.mode.active() || furniture(e.target)) { pressed = null; return; }
+    if (acts.replaying) return;
+    if (!pressed || !pins.mode.active() || furniture(e.target)) { pressed = null; return; }
     e.preventDefault();
     e.stopPropagation();
-    if (pressed?.composing || pressed?.drew) { pressed = null; return; }
+    const { composing, drew } = pressed;
     pressed = null;
+    if (composing || drew) return;
     pins.start(pins.mode.anchor(e.clientX, e.clientY));
   }, true);
   document.addEventListener('pointerdown', (e) => {
-    if (acts.replaying || !pins.mode.active() || e.button !== 0 || furniture(e.target)) return;
+    if (acts.replaying || !pins.mode.active() || e.button !== 0 || e.ctrlKey || furniture(e.target)) return;
     pressed = { x: e.clientX, y: e.clientY, composing: !!document.querySelector('.bridge-composer:popover-open'), drew: false };
     if (!pressed.composing) e.preventDefault();
   }, true);
