@@ -22,6 +22,7 @@ until_true ask "() => !!document.querySelector('.bridge-visitor')"
 visitor eval "() => document.querySelector('[data-value=grid]').click()" >/dev/null 2>&1; settle 0.5
 check "1 the visitor's pick is theirs, not the owner's" "$(bridge --read "$page" | jq -c '[.answers, .people]')" '[{},{"Yoshie":{"answers":{"layout":"grid"},"status":"open"}}]'
 check "   the owner's page shows it with the name" "$(js "return document.querySelector('[data-value=grid] > .bridge-pick').dataset.name")" "Yoshie"
+check "   with an outline in their colour" "$(js "const pick = document.querySelector('[data-value=grid] > .bridge-pick'), [ring, card] = [pick, pick.parentElement].map((el) => el.getBoundingClientRect()); return getComputedStyle(pick).outlineWidth + ' ' + (ring.width === card.width && ring.height === card.height)")" "2px true"
 check "   without selecting it for the owner" "$(js "return document.querySelector('[data-value=grid]').hasAttribute('data-selected')")" "false"
 js "document.querySelector('[data-value=list]').click(); return 1" >/dev/null; settle 0.5
 check "2 the owner's pick shows on the visitor's page" "$(ask "() => document.querySelector('[data-value=list] > .bridge-pick').dataset.name")" "Thomas"

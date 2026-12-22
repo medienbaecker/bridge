@@ -53,7 +53,7 @@ post 1 '{"type":"record","key":"radius","value":17}'
 post 1 "{\"type\":\"record\",\"key\":\"words\",\"value\":\"$(printf 'Geschwindigkeitsbegrenzung %.0s' $(seq 20))\"}"
 js "document.querySelector('#a').click(); return 1" >/dev/null; settle 0.5
 check "4 two people on one option both show" "$(js "return [...document.querySelectorAll('#a > .bridge-pick')].map((p) => p.dataset.name).sort().join(' ')")" "Mika Yoshie"
-check "   their tags don't cover each other" "$(js "const [a, b] = [...document.querySelectorAll('#a > .bridge-pick')].map((p) => p.getBoundingClientRect()); return a.bottom <= b.top || b.bottom <= a.top || a.right <= b.left || b.right <= a.left")" "true"
+check "   their tags don't cover each other" "$(js "const [a, b] = [...document.querySelectorAll('#a > .bridge-pick')].map((p) => { const tag = getComputedStyle(p, '::after'), top = p.getBoundingClientRect().top + parseFloat(tag.top); return { top, bottom: top + parseFloat(tag.height) }; }); return a.bottom <= b.top || b.bottom <= a.top")" "true"
 check "   a slider and a text show their value" "$(js "return [...document.querySelectorAll('.bridge-pick-value')].map((p) => p.dataset.name + ' ' + p.dataset.value.slice(0, 12)).join(' | ')")" "Yoshie 17 | Yoshie Geschwindigk"
 check "   and nothing runs wider than the page" "$(js "return document.documentElement.scrollWidth <= innerWidth")" "true"
 check "   the option's own words stay its own" "$(js "return document.querySelector('#a').textContent.trim()")" "Donaudampfschifffahrtsgesellschaft"
