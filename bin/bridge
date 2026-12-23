@@ -1,5 +1,4 @@
 #!/bin/sh
-# Through the symlink, not cli-stable: the CLI picks its flavour from its own name.
 cli="${BRIDGE_PREFIX:-$HOME}/.local/bin/bridge"
 [ -x "$cli" ] && exec "$cli" "$@"
 [ "$1" = --hook ] && exit 0

@@ -1,10 +1,11 @@
 #!/bin/sh
-# Publishes the version in .claude-plugin/plugin.json as a GitHub release,
-# which is where the plugin's SessionStart hook downloads the app from.
 set -e
 cd "$(dirname "$0")"
 version="$(plutil -extract version raw -o - .claude-plugin/plugin.json)"
 tag="v$version"
+site="$HOME/Work/Projects/apps"
+url="https://apps.medienbaecker.com/bridge"
+out="$site/public/bridge"
 
 [ -z "$(git status --porcelain)" ] || { echo "the tree is not clean" >&2; exit 1; }
 git fetch -q --tags origin main
@@ -20,6 +21,18 @@ normalize='.hooks |= (with_entries(.value |= (map(.hooks |= map(select(.command 
 zip=build.noindex/bridge.zip
 ./scripts/package.sh "$zip"
 previous="$(git describe --tags --abbrev=0 2>/dev/null || true)"
-if [ -n "$previous" ]; then notes="$(git log --no-merges --format='- %s' "$previous..HEAD")"; else notes="First release"; fi
+if [ -n "$previous" ]; then notes="$(git log --no-merges --format='- %s' "$previous..HEAD" | sed '/^- Bump the plugin to /d')"; else notes="First release"; fi
+
+git -C "$site" pull -q
+mkdir -p "$out/releases"
+cp "$zip" "$out/releases/Bridge-$version.zip"
+cp "$zip" "$out/Bridge.zip"
+{ echo "<ul>"; printf '%s\n' "$notes" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/^- \(.*\)/<li>\1<\/li>/'; echo "</ul>"; } > "$out/releases/Bridge-$version.html"
+.build/artifacts/sparkle/Sparkle/bin/generate_appcast --account pochi --download-url-prefix "$url/releases/" --maximum-deltas 0 --embed-release-notes -o "$out/appcast.xml" "$out/releases"
+git -C "$site" add public/bridge
+git -C "$site" commit -qm "Bridge $version" -- public/bridge
+
 gh release create "$tag" "$zip" --target "$(git rev-parse HEAD)" --title "$tag" --notes "$notes"
 git fetch -q --tags origin
+git -C "$site" push -q
+echo "published $tag: $url/Bridge.zip"

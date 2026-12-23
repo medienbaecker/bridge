@@ -53,6 +53,7 @@ func appExecutable() -> String? {
     if let p = env["BRIDGE_DEV_APP"] { candidates.append(p.hasSuffix(".app") ? p + "/Contents/MacOS/" + Flavor.executable : p) }
     let here = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath().deletingLastPathComponent()
     candidates.append(here.appendingPathComponent(inside).path)
+    candidates.append(here.deletingLastPathComponent().appendingPathComponent("MacOS/" + Flavor.executable).path)
     candidates.append(NSHomeDirectory() + "/Applications/" + inside)
     return candidates.first { FileManager.default.isExecutableFile(atPath: $0) }
 }

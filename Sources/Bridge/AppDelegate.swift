@@ -1,11 +1,13 @@
 import AppKit
 import BridgeCore
 import KeyboardShortcuts
+import Sparkle
 import UserNotifications
 import WebKit
 
 final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate, NSMenuItemValidation {
     let model = Model()
+    let updates = Updates()
     var server: Server?
     var window: MainWindow!
 
@@ -17,10 +19,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                 MainActor.assumeIsolated { self.handle(request, reply: reply) }
             }
         }
+        updates.onReady = { [weak self] in self?.checkUpdate() }
+        _ = updates.controller
         buildMenu()
         if !Env.test, Bundle.main.bundleIdentifier != nil { UNUserNotificationCenter.current().delegate = self }
         window = MainWindow(model: model)
-        if ProcessInfo.processInfo.environment["BRIDGE_LAUNCH_HIDDEN"] == nil { window.showWindow(nil) }
+        let hidden = ProcessInfo.processInfo.environment["BRIDGE_LAUNCH_HIDDEN"] != nil
+        if !hidden, Model.remembered("updatedHidden") as? Bool != true { window.showWindow(nil) }
+        Model.remember(nil, "updatedHidden")
         // The socket opens only once there is a window: building the toolbar spins the
         // run loop, and a present arriving in that gap was handled against no window.
         if let reason = server.start() {
@@ -37,7 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         Settings.applyServing(model)
         model.changed()
         model.sweepPictures()
-        if ProcessInfo.processInfo.environment["BRIDGE_LAUNCH_HIDDEN"] == nil { window.restoreWindows() }
+        if !hidden { window.restoreWindows() }
         Timer.scheduledTimer(timeInterval: 30, target: self, selector: #selector(updateTick), userInfo: nil, repeats: true)
         Timer.scheduledTimer(timeInterval: 2, target: self, selector: #selector(waitersTick), userInfo: nil, repeats: true)
         pollWaiters()
@@ -69,15 +75,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     func applicationDidBecomeActive(_ notification: Notification) { checkUpdate() }
 
+    func applicationDidResignActive(_ notification: Notification) { leftAt = Date() }
+
     // MARK: Update
 
     // The app stays open for days, so a build installed underneath this process
     // would otherwise go unnoticed.
     let launchedAt = Date()
+    var leftAt = Date()
     var updateText: String?
 
     var updateReady: Bool {
-        if ProcessInfo.processInfo.environment["BRIDGE_UPDATE_READY"] == "1" { return true }
+        if ProcessInfo.processInfo.environment["BRIDGE_UPDATE_READY"] == "1" || updates.install != nil { return true }
         guard let exe = Bundle.main.executableURL,
               let modified = (try? FileManager.default.attributesOfItem(atPath: exe.path))?[.modificationDate] as? Date else { return false }
         return modified > launchedAt
@@ -85,6 +94,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     @objc func updateTick() {
         checkUpdate()
+        restartIfUnused()
         model.crossEnded()
         window?.sidebar.refreshTimes()
     }
@@ -94,7 +104,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         window?.projects.showUpdate(updateText)
     }
 
+    var unused: Bool {
+        !NSApp.isActive && Date().timeIntervalSince(leftAt) > Updates.quiet && Freeze.current == nil && !Freeze.starting && model.webServer?.watched != true
+    }
+
+    func restartIfUnused() {
+        guard Updates.enabled, updateReady, unused else { return }
+        Task {
+            for page in model.pages.values where await page.isWriting { return }
+            guard unused else { return }
+            Model.remember(window.window?.isVisible != true, "updatedHidden")
+            relaunchInBackground()
+        }
+    }
+
+    func relaunchInBackground() {
+        let app = Bundle.main.bundleURL
+        if !Env.test {
+            let info = NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist"))
+            let version = updates.version ?? info?["CFBundleVersion"] as? String ?? ""
+            let script = """
+            while kill -0 "$1" 2>/dev/null; do sleep 0.2; done
+            for i in $(seq 60); do [ "$(plutil -extract CFBundleVersion raw "$2/Contents/Info.plist")" = "$3" ] && break; sleep 1; done
+            open -g "$2"
+            """
+            let sh = Process()
+            sh.executableURL = URL(fileURLWithPath: "/bin/sh")
+            sh.arguments = ["-c", script, "sh", String(ProcessInfo.processInfo.processIdentifier), app.path, version]
+            sh.standardError = FileHandle.nullDevice
+            try? sh.run()
+        }
+        NSApp.terminate(nil)
+    }
+
     func relaunch() {
+        if let install = updates.install { return install() }
         guard updateReady, let exe = Bundle.main.executableURL else { return }
         // The new process inherits this one's environment (state dir, test mode).
         let sh = Process()
@@ -419,6 +463,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         let main = NSMenu()
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "About Bridge", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        if Updates.enabled {
+            appMenu.addItem(withTitle: "Check for Updates…", action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)), keyEquivalent: "").target = updates.controller
+        }
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: ",").target = self
         appMenu.addItem(.separator())

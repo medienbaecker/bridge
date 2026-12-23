@@ -1,7 +1,4 @@
 #!/bin/sh
-# Run by the plugin's SessionStart hook: installs the app, the CLI and the
-# toolkit of the plugin's own version, so the skill and the app always match.
-# Silent and quick when up to date, and never fails the session.
 # BRIDGE_PREFIX replaces $HOME for every install path; BRIDGE_RELEASE_URL
 # replaces the release zip (a URL or a file path).
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -9,7 +6,16 @@ version="$(plutil -extract version raw -o - "$root/.claude-plugin/plugin.json" 2
 prefix="${BRIDGE_PREFIX:-$HOME}"
 share="$prefix/.local/share/bridge"
 
-[ "$(cat "$share/VERSION" 2>/dev/null)" = "$version" ] && exit 0
+app="$prefix/Applications/Bridge.app"
+link="$prefix/.local/bin/bridge"
+helper="$app/Contents/Helpers/bridge"
+
+current() {
+  [ -x "$helper" ] && [ "$(readlink "$link")" = "$helper" ] || return 1
+  installed="$(plutil -extract CFBundleVersion raw -o - "$app/Contents/Info.plist" 2>/dev/null)" || return 1
+  [ "$(printf '%s\n' "$version" "$installed" | sort -V | tail -1)" = "$installed" ]
+}
+current && exit 0
 
 mkdir -p "$share" || exit 0
 # Sessions that start together must not swap the same app at once. A lock
@@ -27,28 +33,18 @@ update() {
   echo "installing Bridge $version from $url"
   if [ -f "$url" ]; then cp "$url" "$tmp/bridge.zip"; else curl -fsSL -o "$tmp/bridge.zip" "$url"; fi
   ditto -x -k "$tmp/bridge.zip" "$tmp"
-  new="$tmp/bridge"
-  [ "$(cat "$new/VERSION")" = "$version" ] || { echo "the zip holds $(cat "$new/VERSION"), not $version"; exit 1; }
-  codesign --verify "$new/Bridge.app"
-  "$new/bridge" --help >/dev/null
-  "$new/toolkit/bin/esbuild" --version >/dev/null
+  new="$tmp/Bridge.app"
+  [ "$(plutil -extract CFBundleVersion raw -o - "$new/Contents/Info.plist")" = "$version" ] || { echo "the zip does not hold $version"; exit 1; }
+  codesign --verify --deep "$new"
+  "$new/Contents/Helpers/bridge" --help >/dev/null
 
-  # Never write over a running Mach-O in place: a `--wait` keeps the old CLI
-  # running. Copy, then rename.
-  mkdir -p "$prefix/Applications" "$prefix/.local/bin" "$share/toolkit"
-  app="$prefix/Applications/Bridge.app"
+  mkdir -p "$prefix/Applications" "$prefix/.local/bin"
   rm -rf "$app.new" "$app.old"
-  cp -R "$new/Bridge.app" "$app.new"
+  cp -R "$new" "$app.new"
   [ -d "$app" ] && mv "$app" "$app.old"
   mv "$app.new" "$app"
   rm -rf "$app.old"
-  cp "$new/bridge" "$share/cli-stable.new"
-  mv -f "$share/cli-stable.new" "$share/cli-stable"
-  ln -sfn "$share/cli-stable" "$prefix/.local/bin/bridge"
-
-  rm -f "$share/toolkit/bin/esbuild"
-  ditto "$new/toolkit" "$share/toolkit"
-  echo "$version" > "$share/VERSION"
+  ln -sfn "$helper" "$link"
   echo "done"
 }
 

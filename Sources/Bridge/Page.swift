@@ -1005,6 +1005,10 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
         model.onChange()
     }
 
+    var isWriting: Bool {
+        get async { (try? await run("return __bridge.writing()", [:], in: person == nil ? Page.world : .page))?.boolValue == true }
+    }
+
     func pinsJSON(for visitor: Visitor? = nil) -> [Any] {
         sidecar.openComments.filter { Freeze.onElement($0.anchor) }.map { note in
             var pin: [String: JSONValue] = ["id": .string(note.id), "text": .string(note.text), "anchor": note.anchor]

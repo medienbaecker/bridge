@@ -1,7 +1,7 @@
 import AppKit
 import BridgeCore
 
-enum Env {
+nonisolated enum Env {
     static let test = ProcessInfo.processInfo.environment["BRIDGE_TEST"] == "1"
 }
 

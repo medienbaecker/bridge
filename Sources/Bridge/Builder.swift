@@ -9,8 +9,7 @@ enum Builder {
         let env = ProcessInfo.processInfo.environment
         var candidates: [URL] = []
         if let t = env["BRIDGE_TOOLKIT"] { candidates.append(URL(fileURLWithPath: t)) }
-        candidates.append(FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/share/bridge/toolkit"))
-        candidates.append(FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/share/bridge-dev/toolkit"))
+        candidates.append(Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/toolkit"))
         candidates.append(Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("toolkit"))
         return candidates.first { FileManager.default.fileExists(atPath: $0.appendingPathComponent("dist/vendor.js").path) }
     }()

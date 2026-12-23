@@ -12,15 +12,17 @@ let package = Package(
     platforms: [.macOS(.v27)],
     dependencies: [
         .package(url: "https://github.com/sindresorhus/KeyboardShortcuts", exact: "3.1.0"),
+        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.0"),
     ],
     targets: [
         .target(name: "BridgeCore", swiftSettings: approachable),
         .executableTarget(name: "bridge-cli", dependencies: ["BridgeCore"], swiftSettings: mainActor),
         .executableTarget(
             name: "Bridge",
-            dependencies: ["BridgeCore", .product(name: "KeyboardShortcuts", package: "KeyboardShortcuts")],
+            dependencies: ["BridgeCore", .product(name: "KeyboardShortcuts", package: "KeyboardShortcuts"), .product(name: "Sparkle", package: "Sparkle")],
             resources: [.copy("web")],
-            swiftSettings: mainActor
+            swiftSettings: mainActor,
+            linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]
         ),
         .testTarget(name: "BridgeCoreTests", dependencies: ["BridgeCore"], swiftSettings: approachable),
     ]

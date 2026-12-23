@@ -34,7 +34,9 @@
   const AsyncFunction = (async () => {}).constructor;
   let opened = false;
   const events = new EventSource(`/events?${query}&device=${device}`);
-  events.onopen = () => { if (opened) location.reload(); opened = true; };
+  const seen = () => deliver(JSON.stringify({ type: 'visible', visible: !document.hidden }));
+  events.onopen = () => { if (opened) location.reload(); opened = true; seen(); };
+  document.addEventListener('visibilitychange', seen);
   events.onmessage = (e) => {
     const { code, args } = JSON.parse(e.data);
     new AsyncFunction(...Object.keys(args), code)(...Object.values(args)).catch((error) => console.error(error));

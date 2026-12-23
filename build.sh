@@ -12,7 +12,7 @@ case "$FLAVOR" in
   beta)   NAME="Bridge Beta"; CLI=bridge-beta; ID=com.medienbaecker.bridge.beta; ICON=bridge-beta;;
   dev)    NAME="Bridge Dev"; CLI=bridge-dev; ID=com.medienbaecker.bridge-dev; ICON=bridge-beta;;
 esac
-VERSION="$(plutil -extract version raw -o - .claude-plugin/plugin.json)"
+VERSION="${BRIDGE_VERSION:-$(plutil -extract version raw -o - .claude-plugin/plugin.json)}"
 EXE="$(printf '%s' "$NAME" | tr -d ' ')"
 
 swift build -c "$CONFIG" 2>&1 | grep -E "error:|Build complete" | sed 's/\x1b\[[0-9;]*m//g' || true
@@ -20,11 +20,20 @@ BIN="$(swift build -c "$CONFIG" --show-bin-path)"
 test -x "$BIN/Bridge" || { echo "build failed"; exit 1; }
 
 APP="$PWD/build.noindex/$NAME.app"; RES="$APP/Contents/Resources"
-rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$RES"
+rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks" "$RES"
 cp "$BIN/Bridge" "$APP/Contents/MacOS/$EXE"
 cp -R "$BIN/bridge_Bridge.bundle" "$RES/"
 cp -R "$BIN/KeyboardShortcuts_KeyboardShortcuts.bundle" "$RES/"
+ditto "$BIN/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
 cp "$BIN/bridge-cli" "build.noindex/$CLI"
+if [ "$FLAVOR" != dev ]; then
+  mkdir -p "$APP/Contents/Helpers" "$RES/toolkit/bin"
+  cp "$BIN/bridge-cli" "$APP/Contents/Helpers/$CLI"
+  (cd toolkit && npm ci --silent --no-audit --no-fund && node build.mjs vendor)
+  cp toolkit/scaffold.jsx toolkit/bridge.js toolkit/theme.css "$RES/toolkit/"
+  cp toolkit/bin/esbuild "$RES/toolkit/bin/"
+  ditto toolkit/dist "$RES/toolkit/dist"
+fi
 
 # Warnings go to stderr because run.sh discards this script's stdout.
 if [ -d "assets/$ICON.icon" ]; then
@@ -48,10 +57,14 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleIconName</key><string>$ICON</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
-  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleVersion</key><string>$VERSION</string>
   <key>LSMinimumSystemVersion</key><string>27.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
+  <key>SUPublicEDKey</key><string>lNFDiQAYK4Bc4JsQjNnmhduPvB3FhisujxulqLBsgTE=</string>
+  <key>SUEnableAutomaticChecks</key><true/>
+  <key>SUAutomaticallyUpdate</key><true/>
+  <key>SUScheduledCheckInterval</key><integer>10800</integer>
   <key>NSAppTransportSecurity</key>
   <dict>
     <key>NSAllowsLocalNetworking</key><true/>
@@ -64,8 +77,9 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
+[ -z "$BRIDGE_FEED" ] || plutil -insert SUFeedURL -string "$BRIDGE_FEED" "$APP/Contents/Info.plist"
 
 # Prefer a real identity: macOS refuses notifications to an ad-hoc signed app.
 IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | grep -o '"Apple Development: [^"]*"' | head -1 | tr -d '"')"
-codesign --force --sign "${IDENTITY:--}" "$APP" >/dev/null 2>&1
+codesign --force --deep --sign "${IDENTITY:--}" "$APP" >/dev/null 2>&1
 echo "$APP  (cli: build.noindex/$CLI, signed: ${IDENTITY:-ad-hoc})"

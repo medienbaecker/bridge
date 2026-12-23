@@ -2215,6 +2215,7 @@ function __bridgeInit(options) {
     pinning: (on) => pins.mode.turn(on),
     finish: (id, action, text) => pins.finish(id, action, text),
     status: setStatus,
+    writing: () => !!document.querySelector('.bridge-composer:popover-open textarea') || Object.entries(pins.drafts).some(([id, text]) => text.trim() && text !== pins.list.find((note) => note.id === id)?.text),
     send,
     agents: (list, corner) => freeze.agents(list, corner),
     pick: (session) => freeze.pick(session),

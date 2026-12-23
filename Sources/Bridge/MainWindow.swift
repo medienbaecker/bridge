@@ -668,6 +668,8 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         if command == "relaunch" { (NSApp.delegate as? AppDelegate)?.relaunch(); return true }
         switch command {
         case "select": return select(argument)
+        case "tick": (NSApp.delegate as? AppDelegate)?.updateTick(); return true
+        case "look": (NSApp.delegate as? AppDelegate)?.updates.controller.updater.checkForUpdatesInBackground(); return true
         case "cleanup": model.crossEnded(); return true
         case "new": model.newBridge(); focusDraft(); return true
         case "undo": window?.undoManager?.undo(); return true

@@ -29,6 +29,7 @@ final class WebServer {
         let device: String?
         let visitor: Visitor?
         let connection: NWConnection
+        var visible = true
     }
 
     struct Source {
@@ -54,6 +55,7 @@ final class WebServer {
     }
 
     var held: Set<String> { Set(streams.map(\.page)).subtracting([""]) }
+    var watched: Bool { streams.contains { !$0.page.isEmpty && $0.visible } }
 
     func start() {
         listen(on: Settings.servePort)
@@ -352,6 +354,10 @@ final class WebServer {
               let location = request.query["page"], let client = request.query["client"], served(location, to: visitor),
               var body = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any] else {
             return respond(connection, 400, "text/plain", Data("Bad message".utf8))
+        }
+        if body["type"] as? String == "visible" {
+            for index in streams.indices where streams[index].client == client && streams[index].visitor?.login == visitor?.login { streams[index].visible = body["visible"] as? Bool ?? true }
+            return respond(connection, 200, "application/json", Data("{\"value\":null}".utf8))
         }
         if visitor != nil { body["shape"] = nil }
         guard (visitor == nil ? Self.messages : Self.visitorMessages).contains(body["type"] as? String ?? "") else {
