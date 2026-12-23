@@ -539,6 +539,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
                 })
                 return
             case "edit": editComment(id, text: body["text"] as? String ?? "")
+            case "done": setNote(id, done: true)
             default: deleteComment(id)
             }
             replyHandler(freezing ? notesJSON() : pinsJSON(), nil)
@@ -645,6 +646,10 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
             sidecar.people[visitor.login] = person
             addComment(anchor: JSONValue(any: body["anchor"] ?? NSNull()), target: body["target"] as? String ?? "", text: body["text"] as? String ?? "", by: visitor)
             replyHandler(["notes": pinsJSON(for: visitor)], nil)
+            return true
+        case "note" where body["action"] as? String == "done":
+            setNote(body["id"] as? String ?? "", done: true)
+            replyHandler(pinsJSON(for: visitor), nil)
             return true
         case "note":
             if mine, let id = body["id"] as? String {
@@ -967,6 +972,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
     func editComment(_ id: String, text: String, by visitor: Visitor? = nil) {
         guard let i = sidecar.comments.firstIndex(where: { $0.id == id }) else { return }
         sidecar.comments[i].text = text
+        sidecar.mark(id, done: false)
         commentsChanged(by: visitor)
     }
 

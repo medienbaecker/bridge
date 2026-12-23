@@ -901,7 +901,7 @@ function __bridgeInit(options) {
   const nth = (el) => (el.parentElement ? [...el.parentElement.children].filter((c) => c.localName === el.localName).indexOf(el) : 0);
 
   const pins = { list: [], els: new Map(), boxes: new Map(), drafts: {}, pending: null, dragging: null, mode: null };
-  const furniture = (el) => !!el?.closest?.('.bridge-pin, .bridge-composer, .bridge-box, .bridge-agents, .bridge-visitor');
+  const furniture = (el) => !!el?.closest?.('.bridge-pin, .bridge-composer, .bridge-box, .bridge-agents, .bridge-visitor, .bridge-earlier, .bridge-earlier-list');
   const within = (value, least, most) => Math.min(Math.max(value, least), most);
 
   pins.anchor = function (x, y) {
@@ -919,10 +919,10 @@ function __bridgeInit(options) {
   pins.find = function (anchor) {
     try {
       const hit = document.querySelector(anchor.selector);
-      if (hit && hit.localName === anchor.tag && sameText(hit, anchor.text)) return hit;
+      if (hit && !furniture(hit) && hit.localName === anchor.tag && sameText(hit, anchor.text)) return hit;
     } catch (e) { /* selector no longer parses */ }
     const candidates = [...document.getElementsByTagName(anchor.tag)].filter((el) =>
-      !ours(el) && anchor.classes.every((c) => el.classList.contains(c)) && sameText(el, anchor.text));
+      !ours(el) && !furniture(el) && anchor.classes.every((c) => el.classList.contains(c)) && sameText(el, anchor.text));
     return candidates.find((el) => nth(el) === anchor.index) || candidates[0] || null;
   };
 
@@ -962,9 +962,10 @@ function __bridgeInit(options) {
       target = null;
       pins.mode.glass();
       const box = composer.querySelector('textarea');
-      if (!composer.isConnected || !box) return;
-      pins.drafts[id] = box.value;
-      if (id === pins.pending?.id && !pins.drafts[id]) pins.cancelPending();
+      if (!composer.isConnected) return;
+      if (box) pins.drafts[id] = box.value;
+      if (box && id === pins.pending?.id && !box.value) pins.cancelPending();
+      pins.set(pins.list);
     });
     pin.popoverTargetElement = composer;
     pins.draggable(pin, id);
@@ -1028,7 +1029,11 @@ function __bridgeInit(options) {
     });
   };
 
+  pins.unsaved = (id) => !!pins.drafts[id]?.trim() && pins.drafts[id].trim() !== pins.els.get(id)?.text;
+  pins.busy = (id) => id === pins.pending?.id || pins.els.get(id).hasAttribute('data-open') || pins.unsaved(id);
+
   pins.drop = function (id) {
+    delete pins.drafts[id];
     pins.els.get(id)?.remove();
     pins.els.delete(id);
     pins.boxes.get(id)?.remove();
@@ -1039,10 +1044,11 @@ function __bridgeInit(options) {
   pins.set = function (list) {
     pins.list = list;
     const ids = new Set(list.map((n) => n.id));
-    for (const id of [...pins.els.keys()]) if (!ids.has(id) && id !== pins.pending?.id) pins.drop(id);
+    for (const id of [...pins.els.keys()]) if (!ids.has(id) && !pins.busy(id)) pins.drop(id);
     list.forEach((note, i) => {
       const pin = pins.els.get(note.id) || pins.add(note.id, note.anchor);
       pin.anchor = note.anchor;
+      pin.text = note.text;
       pin.dataset.n = i + 1;
       pin.title = note.by ? `${note.by}: ${note.text}` : note.text;
       if (note.by) pin.style.setProperty('--bridge-person', colourOf(note.colour)); else pin.style.removeProperty('--bridge-person');
@@ -1107,19 +1113,22 @@ function __bridgeInit(options) {
     if (action !== 'close') return pins.act(id, action, text);
     pins.drafts[id] = text;
     if (id === pins.pending?.id && !text.trim()) pins.cancelPending();
+    pins.set(pins.list);
     return false;
   };
 
   pins.act = async function (id, action, typed) {
     const composer = pins.composer(id);
     const text = (typed ?? composer.querySelector('textarea').value).trim();
-    if (action === 'cancel') { delete pins.drafts[id]; composer.replaceChildren(); composer.hidePopover(); pins.cancelPending(); return false; }
+    if (action === 'cancel') { delete pins.drafts[id]; composer.hidePopover(); composer.replaceChildren(); pins.cancelPending(); pins.set(pins.list); return false; }
     if (action === 'save' && !text) return false;
     const pending = pins.pending?.id === id ? pins.pending : null;
     const list = pending ? (await pins.mode.post('pin', { anchor: pending.anchor, mark: id, text, target: pins.mode.target(pending.anchor) })).notes
       : await pins.mode.post('note', { id, action: action === 'save' ? 'edit' : 'delete', text });
     delete pins.drafts[id];
+    pins.els.get(id)?.removeAttribute('data-open');
     composer.hidePopover();
+    composer.replaceChildren();
     if (pending) { pins.drop(id); pins.pending = null; }
     pins.set(list);
     return true;
@@ -1140,6 +1149,8 @@ function __bridgeInit(options) {
     pins.mode.mark(id, anchor);
   };
 
+  pins.opened = ':is(.bridge-composer, .bridge-earlier-list):popover-open';
+
   let pressed = null;
   let drawing = null;
   document.addEventListener('click', (e) => {
@@ -1154,7 +1165,7 @@ function __bridgeInit(options) {
   }, true);
   document.addEventListener('pointerdown', (e) => {
     if (acts.replaying || !pins.mode.active() || e.button !== 0 || e.ctrlKey || furniture(e.target)) return;
-    pressed = { x: e.clientX, y: e.clientY, composing: !!document.querySelector('.bridge-composer:popover-open'), drew: false };
+    pressed = { x: e.clientX, y: e.clientY, composing: !!document.querySelector(pins.opened), drew: false };
     if (!pressed.composing) e.preventDefault();
   }, true);
   document.addEventListener('pointermove', (e) => {
@@ -1178,6 +1189,46 @@ function __bridgeInit(options) {
     pins.start({ ...pins.mode.anchor(at.x, at.y), ...pins.mode.box(at) });
   }, true);
 
+  const earlier = { marker: null, list: null, shown: '[]' };
+
+  earlier.build = function () {
+    earlier.marker = document.createElement('button');
+    earlier.marker.className = 'bridge-earlier';
+    earlier.marker.setAttribute('popover', 'manual');
+    earlier.list = document.createElement('div');
+    earlier.list.className = 'bridge-earlier-list';
+    earlier.list.setAttribute('popover', 'auto');
+    earlier.marker.popoverTargetElement = earlier.list;
+    earlier.list.addEventListener('click', async (e) => {
+      const button = e.target.closest('button');
+      if (button && e.detail < 2) pins.set(await post('note', { id: button.dataset.id, action: 'done' }));
+    });
+    root.append(earlier.marker, earlier.list);
+  };
+
+  earlier.item = function (note) {
+    const item = document.createElement('div');
+    item.innerHTML = '<p></p><small></small><button>Done</button>';
+    item.querySelector('p').textContent = note.text;
+    item.querySelector('small').textContent = [note.by, note.anchor.text && `was on “${note.anchor.text}”`].filter(Boolean).join(', ');
+    item.querySelector('button').dataset.id = note.id;
+    return item;
+  };
+
+  earlier.show = function (notes) {
+    const shown = JSON.stringify(notes);
+    if (shown === earlier.shown) return;
+    earlier.shown = shown;
+    if (!earlier.marker) earlier.build();
+    earlier.marker.textContent = notes.length === 1 ? '1 earlier note' : `${notes.length} earlier notes`;
+    earlier.marker.style.setProperty('--bridge-person', notes[0]?.by ? colourOf(notes[0].colour) : 'AccentColor');
+    const focused = [...earlier.list.children].findIndex((row) => row.contains(document.activeElement));
+    earlier.list.replaceChildren(...notes.map(earlier.item));
+    if (focused >= 0) earlier.list.children[Math.min(focused, notes.length - 1)]?.querySelector('button').focus();
+    earlier.marker.togglePopover(notes.length > 0);
+    if (!notes.length) earlier.list.hidePopover();
+  };
+
   pins.mode = {
     pinning: false,
     active() { return this.pinning; },
@@ -1199,9 +1250,13 @@ function __bridgeInit(options) {
       for (const el of document.querySelectorAll('[style*="--bridge-at-"]')) if (!ours(el)) el.style.removeProperty('anchor-name');
       const anchored = new Map();
       let lost = 0;
+      const stray = new Set();
       for (const [id, pin] of pins.els) {
         const anchor = pin.anchor;
         const el = pins.find(anchor);
+        const away = !el && !pins.busy(id);
+        if (away) stray.add(id);
+        for (const part of [pin, pins.boxes.get(id)]) part?.toggleAttribute('data-away', away);
         pin.toggleAttribute('data-lost', !el);
         if (el) anchored.set(el, [...(anchored.get(el) || []), `--bridge-at-${id}`]);
         for (const part of [pin, pins.boxes.get(id)]) {
@@ -1211,9 +1266,10 @@ function __bridgeInit(options) {
           part.style.top = el ? `calc(anchor(top) + anchor-size(height) * ${anchor.y})` : `${52 + lost * 30}px`;
           if (part !== pin) { part.style.width = `${anchor.w}px`; part.style.height = `${anchor.h}px`; }
         }
-        if (!el) lost += 1;
+        if (!el && !away) lost += 1;
       }
       for (const [el, names] of anchored) el.style.anchorName = names.join(', ');
+      earlier.show(pins.list.filter((note) => stray.has(note.id)));
     },
     fit() {},
     glass() {},
@@ -1235,11 +1291,16 @@ function __bridgeInit(options) {
 
   if (!options.freeze) {
     document.addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape' || !pins.mode.pinning || document.querySelector('.bridge-composer:popover-open')) return;
+      if (e.key !== 'Escape' || !pins.mode.pinning || document.querySelector(pins.opened)) return;
       e.preventDefault();
       pins.mode.turn(false);
       post('pinning', { on: false });
     });
+    let placing = null;
+    new MutationObserver((changes) => {
+      if (placing || !pins.els.size || !changes.some((change) => document.body?.contains(change.target))) return;
+      placing = setTimeout(() => { placing = null; pins.mode.place(); }, 300);
+    }).observe(root, { childList: true, subtree: true });
   }
 
   // ---- people: the others' picks, cursors and selections
@@ -2215,7 +2276,7 @@ function __bridgeInit(options) {
     pinning: (on) => pins.mode.turn(on),
     finish: (id, action, text) => pins.finish(id, action, text),
     status: setStatus,
-    writing: () => !!document.querySelector('.bridge-composer:popover-open textarea') || Object.entries(pins.drafts).some(([id, text]) => text.trim() && text !== pins.list.find((note) => note.id === id)?.text),
+    writing: () => !!document.querySelector('.bridge-composer:popover-open textarea') || Object.keys(pins.drafts).some(pins.unsaved),
     send,
     agents: (list, corner) => freeze.agents(list, corner),
     pick: (session) => freeze.pick(session),

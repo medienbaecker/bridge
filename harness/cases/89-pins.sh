@@ -69,16 +69,22 @@ page_note "$page" "Sed do eiusmod" true
 check "⌘↩ in a note saves it, sends the page and ends pin mode" "$(bridge --read "$page" | jq -r .status) $(bridge --pins "$page" | jq length) $(pinning) $(point)" "sent 3 false,false false"
 
 write '<p>Neu davor: sed do eiusmod tempor incididunt ut labore.</p><h2>Abschnitt IX</h2><p>Lorem ipsum dolor sit amet, consectetur adipiscing elit.</p>'
-for i in $(seq 1 40); do [ "$(js "@bridge return document.querySelectorAll('.bridge-pin[data-lost]').length" | jq -r .)" = 1 ] && break; settle 0.1; done
+earlier() { js "@bridge const m = document.querySelector('.bridge-earlier:popover-open'); return m ? m.textContent : 'none'" | jq -r .; }
+for i in $(seq 1 40); do [ "$(earlier)" = "1 earlier note" ] && break; settle 0.1; done
 check "after a rewrite the pin finds its heading where it moved" "$(on 1 h2)" "true"
-check_json "and the button's pin, its element gone, waits in the corner, marked lost" "$(js "@bridge const pin = document.querySelector('.bridge-pin[data-n=\"2\"]'); const r = pin.getBoundingClientRect(); return [pin.hasAttribute('data-lost'), r.right > innerWidth - 60, r.top < 80]")" 'map(tostring) | join(",")' "true,true,true"
-press 2
-check_json "its note says so" "$(js "@bridge return document.querySelector('.bridge-composer:popover-open .bridge-lost')?.textContent")" '.' "Pointing at nothing now"
-js "@bridge document.querySelector('.bridge-composer:popover-open').hidePopover()" >/dev/null
-
+check "and the button's note, its element gone, waits behind one marker, its pin and box out of sight" "$(earlier) $(js "@bridge return ['.bridge-pin[data-n=\"2\"]', '.bridge-box'].map((each) => getComputedStyle(document.querySelector(each)).display).join()" | jq -r .)" "1 earlier note none,none"
+js "@bridge document.querySelector('.bridge-earlier').click()" >/dev/null; settle 0.3
+check "the marker lists the note and what it was on" "$(js "@bridge const l = document.querySelector('.bridge-earlier-list:popover-open'); return [l.querySelector('p').textContent.slice(0, 10), l.querySelector('small').textContent].join('|')" | jq -r .)" 'Donaudampf|was on “Absenden”'
+bridge --do resize "320 600" >/dev/null; settle 0.5
+check_json "marker and list fit at 320 wide" "$(js "@bridge return ['.bridge-earlier', '.bridge-earlier-list'].every((each) => { const el = document.querySelector(each), r = el.getBoundingClientRect(); return r.width && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && el.scrollWidth <= el.clientWidth; })")" '.' "true"
+bridge --do resize "1180 800" >/dev/null; settle 0.5
+status=$(bridge --read "$page" | jq -r .status)
+js "@bridge document.querySelector('.bridge-earlier-list button').click()" >/dev/null; settle 0.5
+check "Done takes the note away for the agent too, the marker goes, and nothing has to be sent again" "$(bridge --pins "$page" | jq length) $(earlier) $(js "@bridge return document.querySelectorAll('.bridge-pin').length" | jq -r .) $(bridge --read "$page" | jq -r .status)" "2 none 2 $status"
 id=$(bridge --pins "$page" | jq -r '.[1].id')
 bridge --done "$page" "$id" >/dev/null; settle 0.5
-check "--done takes its pin off the page" "$(bridge --pins "$page" | jq length) $(js "@bridge return document.querySelectorAll('.bridge-pin').length" | jq -r .)" "2 2"
+check "--done takes its pin off the page" "$(bridge --pins "$page" | jq length) $(js "@bridge return document.querySelectorAll('.bridge-pin').length" | jq -r .)" "1 1"
+bridge --reopen "$page" "$id" >/dev/null; settle 0.5
 bridge --reload "$page" >/dev/null; wait_ready; settle 0.5
 check "a reload shows the open pins again on their elements" "$(on 1 h2) $(js "@bridge return document.querySelectorAll('.bridge-pin').length" | jq -r .)" "true 2"
 finish
