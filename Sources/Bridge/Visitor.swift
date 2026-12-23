@@ -59,7 +59,7 @@ enum ShownFiles {
         each(media + #"srcset\s*=\s*(["'])(.*?)\1"#, in: html) { set in
             for candidate in set.split(separator: ",") { if let first = candidate.split(whereSeparator: \.isWhitespace).first { found.insert(String(first)) } }
         }
-        each(#"<link\b[^>]*?\shref\s*=\s*(["'])(.*?)\1"#, in: html) { found.insert($0) }
+        each(#"<(?:link|image|feImage|use)(?=\s)[^>]*?\s(?:xlink:)?href\s*=\s*(["'])(.*?)\1"#, in: html) { found.insert($0) }
         func styles(_ css: String) { each(#"url\(\s*(["']?)([^"')]+)\1\s*\)"#, in: css) { found.insert($0) } }
         each(#"<style\b[^>]*>(.*?)</style>"#, in: html, styles)
         each(#"<[^>]*\sstyle\s*=\s*"([^"]*)""#, in: html, styles)

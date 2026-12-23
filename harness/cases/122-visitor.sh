@@ -6,13 +6,13 @@ base="http://localhost:$BRIDGE_SERVE_PORT"
 page="$CASE_DIR/pages/shared.html"
 private="$CASE_DIR/pages/private.html"
 mkdir -p "$CASE_DIR/elsewhere"
-for f in shown.png styled.png; do echo picture > "$CASE_DIR/elsewhere/$f"; done
+for f in shown.png styled.png drawn.png; do echo picture > "$CASE_DIR/elsewhere/$f"; done
 for f in mentioned.txt quoted.txt linked.txt; do echo secret > "$CASE_DIR/elsewhere/$f"; done
 echo neighbour > "$CASE_DIR/pages/neighbour.txt"
 cat > "$page" <<HTML
 <!doctype html><html><head><title>Shared</title><style>body { background: url("$CASE_DIR/elsewhere/styled.png"); }</style></head><body>
 <h1>Shared</h1>
-<img src="$CASE_DIR/elsewhere/shown.png" alt=""><img src="beside.png" alt="">
+<img src="$CASE_DIR/elsewhere/shown.png" alt=""><img src="beside.png" alt=""><svg><image href="$CASE_DIR/elsewhere/drawn.png"/></svg><image-card href="$CASE_DIR/elsewhere/linked.txt"></image-card>
 <p>See $CASE_DIR/elsewhere/mentioned.txt and <code>cat "$CASE_DIR/elsewhere/quoted.txt"</code>, <a href="$CASE_DIR/elsewhere/linked.txt">linked</a>.</p>
 <div class="options"><div data-record="where" data-value="pool" id="pool">Pool</div><div data-record="where" data-value="page" id="pg">Page</div></div>
 </body></html>
@@ -46,6 +46,7 @@ check "   with nothing about agents or projects" "$(curl -s "${yoshie[@]}" "$bas
 check "   it opens and the other does not" "$(as_yoshie "/p$page") $(as_yoshie "/p$private")" "200 404"
 curl -s "$base/p$page" >/dev/null; curl -s "$base/p$private" >/dev/null
 check "3 pictures the page shows are served" "$(as_yoshie "$CASE_DIR/elsewhere/shown.png") $(as_yoshie "$CASE_DIR/elsewhere/styled.png")" "200 200"
+check "   and one inside an SVG" "$(as_yoshie "$CASE_DIR/elsewhere/drawn.png")" "200"
 check "   also one named from the page's own folder" "$(as_yoshie "$CASE_DIR/pages/beside.png")" "200"
 check "   a file in the same folder is not" "$(as_yoshie "$CASE_DIR/pages/neighbour.txt") $(as_yoshie "$private")" "404 404"
 check "   while the owner gets it" "$(code "$base$CASE_DIR/pages/neighbour.txt")" "200"
