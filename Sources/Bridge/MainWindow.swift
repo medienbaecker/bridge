@@ -515,7 +515,7 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
 
     static func showPeople(of page: Page?, in window: NSWindow?) {
         guard let item = window?.toolbar?.items.first(where: { $0.itemIdentifier == people }), let faces = item.view as? Faces else { return }
-        faces.show(page.flatMap { $0.model.webServer?.present(on: $0, for: nil) } ?? [], on: page)
+        faces.show(page.flatMap { $0.person == nil ? $0.model.webServer?.present(on: $0, for: nil) : $0.remote?.here } ?? [], on: page)
         item.isHidden = faces.people.isEmpty
     }
 
@@ -578,7 +578,9 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
     }
 
     static func canSend(_ page: Page) -> Bool {
-        page.isDraft ? !page.sidecar.blank : page.viewingVersion == nil && page.person == nil
+        if page.isDraft { return !page.sidecar.blank }
+        if page.person != nil { return page.remote?.readOnly == false }
+        return page.viewingVersion == nil
     }
 
     @objc func fitSearchAfterLayout() {

@@ -1769,7 +1769,7 @@ function __bridgeInit(options) {
   for (const type of ['scroll', 'resize']) addEventListener(type, () => { if (people.cursors.size) people.scrolled(); people.look(); people.carried(); }, { capture: true, passive: true });
   for (const type of ['wheel', 'touchmove', 'keydown']) addEventListener(type, () => { if (people.following) { people.following = null; people.place(); } }, { capture: true, passive: true });
 
-  if (options.visitor && !app) {
+  if (options.visitor && !app && !window.webkit?.messageHandlers?.toolbar) {
     people.bar = document.createElement('div');
     people.bar.className = 'bridge-visitor';
     people.bar.innerHTML = '<button data-act="comment">Comment</button><button data-act="send">Send</button>';
@@ -2215,6 +2215,7 @@ function __bridgeInit(options) {
     pinning: (on) => pins.mode.turn(on),
     finish: (id, action, text) => pins.finish(id, action, text),
     status: setStatus,
+    send,
     agents: (list, corner) => freeze.agents(list, corner),
     pick: (session) => freeze.pick(session),
     cursor: (pin) => root.style.setProperty('--bridge-cursor', `url("data:image/svg+xml,${encodeURIComponent(pin)}") 14 29, crosshair`),
@@ -2225,7 +2226,7 @@ function __bridgeInit(options) {
     point: (cursor) => people.point(cursor),
     meet: (together, here) => people.meet(together, here),
     visit: (devices) => people.visit(devices),
-    here: () => people.here.map((person) => ({ ...person, initial: initial(person.name), colour: colourOf(person.colour) })),
+    here: () => people.here.map((person) => ({ ...person, initial: initial(person.name), colour: colourOf(person.colour), index: person.colour })),
     replay: (list) => acts.replay(list),
     following: () => people.following,
     together: () => people.together,

@@ -1,6 +1,6 @@
 (() => {
   if (window.webkit?.messageHandlers?.bridge || window !== window.top) return;
-  const app = window.webkit?.messageHandlers?.phone;
+  const app = window.webkit?.messageHandlers?.phone || window.webkit?.messageHandlers?.toolbar;
   const page = decodeURIComponent(location.pathname.slice(2));
   const client = crypto.randomUUID();
   const device = localStorage.bridgeDevice ||= crypto.randomUUID();

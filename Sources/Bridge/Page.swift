@@ -70,6 +70,24 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
     var drives: [String: [String: Any]] = [:]
     var errors: [String] = []
     var pinning = false
+    var remote: Remote?
+
+    struct Remote: Equatable {
+        let pinning: Bool
+        let sent: Bool
+        let readOnly: Bool
+        let here: [WebServer.Present]
+
+        init(_ body: [String: Any]) {
+            pinning = body["pinning"] as? Bool == true
+            sent = body["sent"] as? Bool == true
+            readOnly = body["readOnly"] as? Bool == true
+            here = (body["here"] as? [[String: Any]] ?? []).compactMap { person in
+                guard let name = person["name"] as? String, let colour = person["index"] as? Int, colour >= 0, let devices = person["devices"] as? [String] else { return nil }
+                return WebServer.Present(name: name, colour: colour, devices: devices)
+            }
+        }
+    }
 
     init(location: String, model: Model, preview: Bool = false, freezing: Bool = false) {
         self.location = location
@@ -97,6 +115,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
         super.init()
         installScripts()
         config.userContentController.addScriptMessageHandler(self, contentWorld: Page.world, name: "bridge")
+        if person != nil { config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "toolbar") }
         if Paths.inDrafts(location), !preview {
             for path in Self.attached(sidecar) { files?.allow(path) }
             webView.onFiles = { [weak self] urls in self?.attach(urls) }
@@ -173,6 +192,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
 
     func close() {
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "bridge", contentWorld: Page.world)
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: "toolbar", contentWorld: .page)
         webView.navigationDelegate = nil
         webView.uiDelegate = nil
         watcher = nil
@@ -342,7 +362,19 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping @MainActor (Any?, String?) -> Void) {
         guard let body = message.body as? [String: Any] else { replyHandler(nil, "bad message"); return }
+        if message.name == "toolbar" {
+            if message.frameInfo.isMainFrame { follow(Remote(body)) }
+            replyHandler(nil, nil)
+            return
+        }
         handle(body, frame: message.frameInfo, replyHandler: replyHandler)
+    }
+
+    func follow(_ remote: Remote) {
+        guard remote != self.remote else { return }
+        self.remote = remote
+        pinning = remote.pinning
+        model.onChange()
     }
 
     var origin: String?
@@ -699,9 +731,10 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
         if sidecar.status != "open" { sidecar.status = "open"; sidecar.sentAt = nil; sidecar.collectedAt = nil; sidecar.collectedBy = nil }
     }
 
-    var sendLabel: String { sidecar.status == "sent" && sidecar.sentAt != nil ? "Sent" : "Send" }
+    var sendLabel: String { remote?.sent == true || sidecar.status == "sent" && sidecar.sentAt != nil ? "Sent" : "Send" }
 
     var sendToolTip: String {
+        if remote?.sent == true { return "Sent" }
         guard sidecar.status == "sent", let at = sidecar.sentAt else { return "Send your answer" }
         return "Sent \(Self.clock.string(from: at))"
     }
@@ -709,6 +742,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
     func send() {
         guard shownVersion == nil else { return }
         if pinning { togglePinning() }
+        if person != nil { call("__bridge.send()"); return }
         sidecar.status = "sent"
         sidecar.sentAt = Date()
         sidecar.withdrawn = (sidecar.sentAnswers ?? [:]).keys.filter { sidecar.answers[$0] == nil }.sorted()
@@ -963,7 +997,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
 
     var canShare: Bool { model.canShare(location) }
 
-    var canPin: Bool { kind != .pdf && person == nil && !isDraft && !missing && viewingVersion == nil }
+    var canPin: Bool { person == nil ? kind != .pdf && !isDraft && !missing && viewingVersion == nil : remote?.readOnly == false }
 
     func togglePinning() {
         pinning.toggle()
@@ -998,7 +1032,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
     // MARK: Plumbing
 
     func call(_ code: String, _ arguments: [String: Any] = [:], in frame: WKFrameInfo? = nil) {
-        Task { @MainActor in _ = try? await run(code, arguments, in: Page.world, frame: frame) }
+        Task { @MainActor in _ = try? await run(code, arguments, in: person == nil ? Page.world : .page, frame: frame) }
     }
 
     func run(_ code: String, _ arguments: [String: Any], in world: WKContentWorld, frame: WKFrameInfo? = nil) async throws -> JSONValue {
@@ -1041,6 +1075,13 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
 
     func showBanner() {
         model.webServer?.tell(location, "__bridgePhone.show?.(banner)", ["banner": currentBanner ?? ""])
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        guard person != nil else { return }
+        remote = nil
+        pinning = false
+        model.onChange()
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

@@ -141,7 +141,7 @@ final class WebServer {
     }
 
     func meet(on location: String) {
-        guard let page = model.pages[location] else { return }
+        guard let page = model.pages[location], page.person == nil else { return }
         let here = streams.filter { $0.page == location }
         let onMac = page.webView.window != nil
         if page.ready { page.call("__bridge.meet(together, here)", ["together": !here.isEmpty, "here": present(on: page, for: nil).map(\.json)]) }

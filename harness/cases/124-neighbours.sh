@@ -30,11 +30,31 @@ check "   and is not passed on to Yoshie's own visitors" "$(curl -s "http://loca
 remote="http://127.0.0.1:$door/p$page"
 yoshie --do select "$remote" >/dev/null
 theirs() { yoshie --js "$remote" "$1" 2>/dev/null | jq -r 'if type == "string" then . else tojson end'; }
-check "3 Yoshie opens it with the bar for visitors" "$(wait_for true theirs "return !!document.querySelector('.bridge-visitor')")" "true"
-check_json "   and the toolbar leaves Send and Share to the page" "$(yoshie --state)" '[.toolbar[] | select(.id == "send" or .id == "share") | .enabled] | any' "false"
-theirs "document.querySelector('[data-value=grid]').click(); document.querySelector('.bridge-visitor [data-act=send]').click(); return 1" >/dev/null
+button() { yoshie --state | jq -r ".toolbar[] | select(.id == \"$1\") | .$2"; }
+check "3 Yoshie opens it and the toolbar's Send works" "$(wait_for true button send enabled)" "true"
+check "   Share does not" "$(button share enabled)" "false"
+check "   and the page brings no bar of its own" "$(theirs "return !!document.querySelector('.bridge-visitor')")" "false"
+yoshie --do point >/dev/null
+pinning() { theirs "return document.documentElement.hasAttribute('data-bridge-pinning')"; }
+check "   Point pins on the page" "$(wait_for true pinning) $(button point toolTip)" "true Stop pinning notes on this page"
+theirs "const el = document.querySelector('h1'), r = el.getBoundingClientRect(), at = { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + r.height / 2, button: 0, buttons: 1 }; el.dispatchEvent(new PointerEvent('pointerdown', at)); el.dispatchEvent(new PointerEvent('pointerup', at)); el.dispatchEvent(new MouseEvent('click', at)); return 1" >/dev/null; settle 0.3
+theirs "const box = document.querySelector('.bridge-composer:popover-open textarea'); box.value = 'Lorem ipsum'; box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return 1" >/dev/null; settle 0.5
+check "   a note written there reaches Thomas's page" "$(bridge --pins "$page" | jq -c 'map([.element, .text])')" '[["h1","Lorem ipsum"]]'
+theirs "document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); return 1" >/dev/null
+check "   and Escape in the page releases the button" "$(wait_for "Pin notes on this page" button point toolTip)" "Pin notes on this page"
+check "   Thomas's face is in the toolbar" "$(yoshie --state | jq -c .people)" '["Thomas"]'
+yoshie --do select "$CASE_DIR/yoshie/pages/own.html" >/dev/null; settle 0.4
+yoshie --do select "$remote" >/dev/null; settle 0.4
+check "   and is still there after a look at another page" "$(yoshie --state | jq -c .people)" '["Thomas"]'
+theirs "document.querySelector('[data-value=grid]').click(); return 1" >/dev/null; settle 0.3
+yoshie --do send >/dev/null
+check "   Send shows as sent" "$(wait_for Sent button send label) $(button send toolTip)" "Sent Sent"
 check "   an answer sent there reaches Thomas's agent" "$(inbox "$BRIDGE_SESSION" | grep -c 'Yoshie answered')" "1"
 check "   and the page stops waiting on Yoshie" "$(wait_for sent eval 'row | jq -r ".[0][1]"')" "sent"
+theirs "webkit.messageHandlers.toolbar.postMessage({ here: [{ name: 'Lorem', index: -1, devices: [] }] }); return 1" >/dev/null; settle 0.3
+check "   a colour that does not exist shows no face" "$(yoshie --state | jq -c .people)" "[]"
+yoshie --js "$remote" "location.reload(); return 1" >/dev/null 2>&1
+check "   and a reload brings the toolbar back" "$(wait_for '["Thomas"]' eval 'yoshie --state | jq -c .people') $(wait_for Sent button send label)" '["Thomas"] Sent'
 yoshie --shot "$CASE_DIR/shots/yoshie.png" >/dev/null 2>&1; bridge --shot "$CASE_DIR/shots/thomas.png" >/dev/null 2>&1
 
 kill $proxy; wait $proxy 2>/dev/null
@@ -43,7 +63,7 @@ check "4 while Thomas's Mac sleeps the page says so" "$(wait_for "Thomas’s Mac
 check_json "   and so does its row" "$(yoshie --state)" '.sidebar[] | select(.project == "person:Thomas") | .bridges[0].subtitle' "Thomas · asleep"
 yoshie --shot "$CASE_DIR/shots/asleep.png" >/dev/null 2>&1
 python3 "$ROOT/harness/tailnet.py" $door $BRIDGE_SERVE_PORT "yoshie@example.com" "Yoshie" & proxy=$!
-check "   and opens again when it wakes" "$(wait_for true theirs "return !!document.querySelector('.bridge-visitor')")" "true"
+check "   and opens again when it wakes" "$(wait_for true button send enabled)" "true"
 check "   with Yoshie's pick" "$(wait_for true theirs "return document.querySelector('[data-value=grid]').hasAttribute('data-selected')")" "true"
 check "   --share prints the same link for the agent" "$(bridge --share "$page")" "http://localhost:$BRIDGE_SERVE_PORT/p$page"
 bridge --do unshare-page >/dev/null
