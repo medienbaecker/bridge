@@ -174,8 +174,12 @@ final class Freeze: NSObject {
         }
         freeze.panel.makeFirstResponder(page.webView)
         let list = freeze.recipients.map { ["session": $0.session, "name": $0.name.isEmpty ? $0.page : $0.name, "project": $0.project.isEmpty ? "No project" : $0.project, "busy": $0.busy, "picked": $0.session == freeze.picked, "colour": Self.css(Model.colour(of: $0.session))] as [String: Any] }
-        _ = try? await page.run("__bridge.agents(list); __bridge.cursor(pin)", ["list": list, "pin": pin], in: Page.world)
+        _ = try? await page.run("__bridge.agents(list, corner); __bridge.cursor(pin)", ["list": list, "corner": corner(of: screen), "pin": pin], in: Page.world)
         await freeze.opened(from: previous)
+    }
+
+    static func corner(of screen: NSScreen) -> Double {
+        screen.responds(to: Selector(("_cornerRadius"))) ? screen.value(forKey: "_cornerRadius") as? Double ?? 0 : 0
     }
 
     static func hidePins(on pages: [Page]) async {

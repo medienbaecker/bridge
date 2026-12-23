@@ -2081,7 +2081,8 @@ function __bridgeInit(options) {
       const r = prompt.getBoundingClientRect();
       post('glass', { rect: [r.left, r.top, r.width, r.height] });
     };
-    freeze.agents = (list) => {
+    freeze.agents = (list, corner) => {
+      bar.style.setProperty('--bridge-screen-corner', `${corner}px`);
       const chips = list.map((agent, i) => {
         const chip = document.createElement('button');
         chip.dataset.session = agent.session;
@@ -2214,7 +2215,7 @@ function __bridgeInit(options) {
     pinning: (on) => pins.mode.turn(on),
     finish: (id, action, text) => pins.finish(id, action, text),
     status: setStatus,
-    agents: (list) => freeze.agents(list),
+    agents: (list, corner) => freeze.agents(list, corner),
     pick: (session) => freeze.pick(session),
     cursor: (pin) => root.style.setProperty('--bridge-cursor', `url("data:image/svg+xml,${encodeURIComponent(pin)}") 14 29, crosshair`),
     reset: () => freeze.reset(),
