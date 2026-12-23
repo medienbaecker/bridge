@@ -1,6 +1,6 @@
 #!/bin/bash
 source "$(dirname "$0")/../lib.sh"
-export BRIDGE_SERVE_PORT=$((49000 + RANDOM % 900))
+export BRIDGE_SERVE_PORT=$((29000 + RANDOM % 900))
 export BRIDGE_OWNER="thomas@example.com"
 base="http://localhost:$BRIDGE_SERVE_PORT"
 page="$CASE_DIR/pages/shared.html"
