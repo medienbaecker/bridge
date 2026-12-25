@@ -58,6 +58,31 @@ snap cursor "Yoshie's cursor on the owner's page"
 js "@bridge document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 200, clientY: 120 })); return 1" >/dev/null; settle 0.4
 check "   the owner's cursor shows on the visitor's page" "$(ask "() => document.querySelector('.bridge-cursor')?.textContent")" "Thomas"
 visitor screenshot --filename="$CASE_DIR/shots/visitor-cursor.png" >/dev/null 2>&1
+
+curl -sN "http://127.0.0.1:$BRIDGE_SERVE_PORT/events?page=$(python3 -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$page")&client=watching" >> "$CASE_DIR/cursor-events" & watching=$!; settle 0.4
+wander() {
+  : > "$CASE_DIR/cursor-events"
+  visitor eval "async () => {
+    const real = window.__fetch ||= window.fetch; let posts = 0;
+    window.__tries = [];
+    window.fetch = async (url, options) => { if (!options?.body?.includes('\"cursor\"')) return real(url, options); const n = posts++; $1 return real(url, options); };
+    const move = (x, y) => document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: x, clientY: y, pointerType: 'mouse' }));
+    for (let i = 0; i < 90; i++) { move(100 + i * 4, 100 + i * 2); await new Promise((done) => setTimeout(done, 16)); }
+    $2
+    await new Promise((done) => setTimeout(done, 1500));
+    window.fetch = real;
+  }" >/dev/null 2>&1; settle 0.6
+}
+longest_gap() { sed -n 's/^data: //p' "$CASE_DIR/cursor-events" | jq -s '[.[].args.cursor | select(.name == "Yoshie" and .trail)] | reduce .[] as $c ({ at: 0, steps: [] }; if $c.at < .at then . else { at: $c.at, steps: (.steps + [$c.trail[].at]) } end) | .steps | unique | [.[1:], .[:-1]] | transpose | map(.[0] - .[1]) | [length > 60, max < 200] | @csv'; }
+wander "await new Promise((done) => setTimeout(done, 500));" ""
+check "   a slow connection loses none of the movement" "$(longest_gap)" '"true,true"'
+wander "if (n > 2 && n < 6) await new Promise((done) => setTimeout(done, n === 3 ? 900 : 500));" ""
+check "   nor do reports that later ones overtake" "$(longest_gap)" '"true,true"'
+wander "if (performance.now() < window.__back) throw new TypeError('offline');" "window.__back = performance.now() + 300; move($x, $y);"
+check "   and when the last reports fail, the cursor still arrives" "$(sed -n 's/^data: //p' "$CASE_DIR/cursor-events" | jq -c '.args.cursor | select(.name == "Yoshie") | .anchor.from | map(round)' | tail -1)" "[$x,$y]"
+wander "window.__tries.push(performance.now()); throw new TypeError('offline');" "window.__still = performance.now();"
+check "   a connection that is down is tried about once a second" "$(ask "() => { const tries = window.__tries.filter((at) => at > window.__still + 300).length; return tries > 0 && tries < 4; }")" "true"
+kill $watching
 visitor eval "() => { const t = document.querySelector('h1').firstChild; getSelection().setBaseAndExtent(t, 2, t, 8); }" >/dev/null 2>&1; settle 0.4
 check "   a selection is painted on the same words" "$(js "@bridge return [...CSS.highlights.get('bridge-selection-0')][0].toString() === document.querySelector('h1').textContent.slice(2, 8)")" "true"
 

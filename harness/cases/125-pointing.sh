@@ -47,6 +47,11 @@ js "scrollTo(0, 0); return 1" >/dev/null; settle 0.5
 js "@bridge __bridge.visit(__bridge.here().find((person) => person.name === 'Mika').devices); return 1" >/dev/null; settle 1
 check "   clicking someone's avatar goes there too" "$(arrows | grep -o 'Mika:here')" "Mika:here"
 js "dispatchEvent(new WheelEvent('wheel', { deltaY: 10 })); scrollTo(0, 0); return 1" >/dev/null
+js "@bridge const box = (id) => ({ selector: id, tag: 'p', classes: [], index: 0, text: '', x: 0.5, y: 0.5, size: [1000, 40], dx: 0, dy: 0, width: 1000 }), start = Date.now();
+  const say = (at, id, step = at) => __bridge.point({ id: 'late', name: 'Late', colour: 3, anchor: box(id), selection: null, at, trail: [{ anchor: box(id), at: step }] });
+  say(start, '#row1'); await new Promise((done) => setTimeout(done, 1200)); say(start + 100, '#row2'); await new Promise((done) => setTimeout(done, 10)); say(start + 180, '#row6', start + 130); return 1" >/dev/null; settle 1
+check "   after a stall it still ends where the person is" "$(js "@bridge const top = [...document.querySelectorAll('.bridge-cursor')].find((c) => c.textContent === 'Late').style.translate.split(' ').map(parseFloat)[1], row = document.querySelector('#row6').getBoundingClientRect(); return Math.abs(top - row.top - row.height / 2) < 2")" "true"
+js "@bridge __bridge.point({ id: 'late', gone: true }); return 1" >/dev/null
 pointer 1 gone aside
 settle 0.5
 check "3 pointing at something this page lacks hides the arrow" "$(arrows | grep -o 'Yoshie:[a-z]*')" "Yoshie:hidden"

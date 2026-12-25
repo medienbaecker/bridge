@@ -1307,7 +1307,7 @@ function __bridgeInit(options) {
 
   const colourOf = (index) => __BRIDGE_COLOURS[index % __BRIDGE_COLOURS.length];
   const initial = (name) => [...name][0].toUpperCase();
-  const people = { list: [], here: [], cursors: new Map(), trails: new Map(), known: new Map(), gliding: 0, els: new Map(), together: false, anchor: null, view: null, selection: null, at: null, selecting: false, seen: null, last: '', fresh: [], mouse: null, slow: true, resting: false, rest: 0, sampled: 0, sampling: 0, flying: 0, busy: false, waiting: false, following: null, names: [], touch: matchMedia('(pointer: coarse)').matches, tapped: false, down: null, looking: 0 };
+  const people = { list: [], here: [], cursors: new Map(), trails: new Map(), known: new Map(), gliding: 0, els: new Map(), together: false, anchor: null, view: null, selection: null, at: null, selecting: false, seen: null, last: '', fresh: [], delivered: 0, retrying: 0, mouse: null, slow: true, resting: false, rest: 0, sampled: 0, sampling: 0, flying: 0, busy: false, waiting: false, following: null, names: [], touch: matchMedia('(pointer: coarse)').matches, tapped: false, down: null, looking: 0 };
   const highlights = new CSSStyleSheet();
 
   people.set = function (list) {
@@ -1448,8 +1448,10 @@ function __bridgeInit(options) {
     people.at = null;
     people.sampled = performance.now();
     const at = performance.timeOrigin + people.sampled;
-    people.fresh = people.fresh.filter((sample) => at - sample.at < 120);
-    if (people.anchor) people.fresh.push({ anchor: people.anchor, view: people.view, at });
+    people.fresh = people.fresh.filter((sample) => at - sample.at < (sample.at > people.delivered ? 5000 : 120));
+    const { anchor, view } = people, last = people.fresh.at(-1);
+    if (!anchor) people.fresh = [];
+    else if (JSON.stringify([anchor, view]) !== JSON.stringify([last?.anchor, last?.view])) people.fresh.push({ anchor, view, at });
   };
 
   people.moved = function () {
@@ -1475,9 +1477,12 @@ function __bridgeInit(options) {
     people.last = message;
     people.busy = true;
     people.flying++;
+    const newest = people.fresh.at(-1)?.at ?? 0;
+    const retry = () => { if (!people.together) return; people.last = ''; people.report(); };
     const again = () => { if (people.waiting && !people.busy && people.flying <= 2) { people.waiting = false; people.report(); } };
     post('cursor', { anchor: people.anchor, selection: people.selection, touch: people.touch, tapped, view: people.view, trail: people.fresh, at: performance.timeOrigin + performance.now() })
-      .catch(() => {}).then(() => { people.flying--; again(); });
+      .then(() => { people.delivered = Math.max(people.delivered, newest); }, () => { clearTimeout(people.retrying); people.retrying = setTimeout(retry, 1000); })
+      .then(() => { people.flying--; again(); });
     setTimeout(() => { people.busy = false; again(); }, 33);
   };
 
@@ -1582,25 +1587,25 @@ function __bridgeInit(options) {
     const trail = people.trails.get(cursor.id) || { samples: [], ahead: Infinity, sent: 0, delay: 80, want: 80, lost: 0, lean: null, x: null, y: null, soft: null, frame: 0, rest: null, scroll: null };
     people.trails.set(cursor.id, trail);
     let last = trail.samples.at(-1);
-    if (cursor.at < trail.sent) { trail.samples = trail.samples.slice(0, 1).map((sample) => ({ ...sample, at: now - trail.delay - 1 })); last = trail.samples[0]; }
-    if (!last || now - last.arrived > 1000 || cursor.at < trail.sent) trail.ahead = Infinity;
+    const restarted = cursor.at < trail.sent;
+    if (!last || now - last.arrived > 1000 || restarted) trail.ahead = Infinity;
     trail.sent = cursor.at;
     trail.ahead = Math.min(trail.ahead, now - cursor.at);
+    if (restarted) { trail.samples = trail.samples.slice(0, 1).map((sample) => ({ ...sample, at: now - trail.ahead - trail.delay - 1 })); last = trail.samples[0]; }
     const points = cursor.trail?.length ? cursor.trail : [{ anchor: cursor.anchor, view: cursor.view, at: cursor.at }];
-    const next = last && points.find((point) => point.at + trail.ahead > last.at);
-    if (next && next.at + trail.ahead - last.at < 80) trail.want = Math.min(Math.max(now - last.at + 10, trail.want * 0.98, 40), 300);
-    for (const { anchor, view, at: sent } of points) {
-      const at = sent + trail.ahead;
+    const next = last && points.find((point) => point.at > last.at);
+    if (next && next.at - last.at < 80) trail.want = Math.min(Math.max(now - trail.ahead - last.at + 10, trail.want * 0.98, 40), 300);
+    for (const { anchor, view, at } of points) {
       if (last && at <= last.at) continue;
       if (last && at - last.at > 80) trail.samples.push({ ...last, at: at - 16 });
       last = { cursor: { ...cursor, anchor, view }, at, arrived: now };
       trail.samples.push(last);
     }
-    if (!trail.samples.length || !cursor.anchor) trail.samples = [{ cursor, at: cursor.at + trail.ahead, arrived: now }];
+    if (!trail.samples.length || !cursor.anchor) trail.samples = [{ cursor, at: cursor.at, arrived: now }];
   };
 
   people.due = function (trail, now) {
-    const { samples } = trail, time = now - trail.delay;
+    const { samples } = trail, time = now - trail.ahead - trail.delay;
     while (samples.length > 1 && samples[1].at <= time) samples.shift();
     const [from, to = from] = samples;
     return { from: from.cursor, to: to.cursor, part: to === from ? 1 : within((time - from.at) / (to.at - from.at), 0, 1) };
