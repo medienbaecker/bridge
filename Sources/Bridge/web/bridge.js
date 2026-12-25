@@ -1169,7 +1169,7 @@ function __bridgeInit(options) {
     if (!pressed.composing) e.preventDefault();
   }, true);
   document.addEventListener('pointermove', (e) => {
-    if (acts.replaying || !pressed || pressed.composing || !(e.buttons & 1)) return;
+    if (acts.replaying || !pressed || pressed.composing || !(e.buttons & 1) || e.pointerType === 'touch') return;
     if (!drawing && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) < 8) return;
     if (!drawing) { drawing = document.createElement('div'); drawing.className = 'bridge-box bridge-drawing'; root.appendChild(drawing); }
     Object.assign(drawing.style, { left: Math.min(e.clientX, pressed.x) + 'px', top: Math.min(e.clientY, pressed.y) + 'px', width: Math.abs(e.clientX - pressed.x) + 'px', height: Math.abs(e.clientY - pressed.y) + 'px' });

@@ -258,7 +258,7 @@ then `bridge --cross <file>`.
 ## When the user points
 
 On your page, the user can pin notes to its elements: a click pins one to
-the element under it, a drag pins a box. The pins stay on their elements when
+the element under it, a mouse drag pins a box. The pins stay on their elements when
 you rewrite the page, and they reach you with the page's answer when the user
 presses Send. Read and close them with:
 

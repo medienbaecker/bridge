@@ -32,6 +32,11 @@ check "a pin dragged onto another element moves there, without opening its note"
 drag 1 h2
 check "nothing reaches the agent before Send" "$(told) $(bridge --read "$page" | jq -r .status)" "0 open"
 
+swipe() { js "@bridge const r = document.querySelector('h2').getBoundingClientRect(); const at = (d) => ({ bubbles: true, cancelable: true, clientX: r.left + 20 + d, clientY: r.top + 10, button: 0, buttons: 1, pointerType: '$1' }); const el = document.querySelector('h2'); el.dispatchEvent(new PointerEvent('pointerdown', at(0))); for (const d of [15, 30]) el.dispatchEvent(new PointerEvent('pointermove', at(d))); const drawn = !!document.querySelector('.bridge-drawing'); el.dispatchEvent(new PointerEvent('pointerup', at(30))); const opened = !!document.querySelector('.bridge-composer:popover-open'); document.querySelector('.bridge-composer:popover-open [data-act=cancel]')?.click(); return [drawn, opened].join()" | jq -r .; }
+check "a finger swiping across the page draws no box and opens no note, a mouse does" "$(swipe touch) $(swipe mouse)" "false,false true,true"
+tap() { js "@bridge const el = document.querySelector('h2'), r = el.getBoundingClientRect(); const at = { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + 10, button: 0, buttons: 1, pointerType: 'touch' }; for (const type of ['pointerdown', 'pointerup', 'click']) el.dispatchEvent(new PointerEvent(type, at)); const opened = !!document.querySelector('.bridge-composer:popover-open'); document.querySelector('.bridge-composer:popover-open [data-act=cancel]')?.click(); return opened" | jq -r .; }
+check "a finger's tap still opens a note" "$(tap)" "true"
+
 js "@bridge scrollTo(0, 400)" >/dev/null; settle 0.3
 check "the page scrolls in pin mode and the pins go with their elements" "$(js "@bridge return scrollY" | jq -r .) $(on 1 h2)" "400 true"
 js "@bridge document.querySelector('#last').scrollIntoView()" >/dev/null; settle 0.3
