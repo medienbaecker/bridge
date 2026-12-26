@@ -37,12 +37,17 @@ check "0 someone new appears in place, not flying in from the corner" "$(js "@br
 check "1 a cursor in view is an arrow, one further down waits at the edge" "$(arrows)" "Mika:down Yoshie:here"
 snap edge "Mika is further down the page"
 check "   each in their own colour" "$(js "@bridge return new Set([...document.querySelectorAll('.bridge-cursor')].map((c) => c.style.getPropertyValue('--bridge-person'))).size")" "2"
+framed() { js "@bridge const f = document.querySelector('.bridge-following'), mika = [...document.querySelectorAll('.bridge-cursor')].find((c) => c.textContent === 'Mika'), box = f?.getBoundingClientRect(); return !!box?.width && box.width === document.documentElement.clientWidth && f.style.getPropertyValue('--bridge-person') === mika.style.getPropertyValue('--bridge-person')"; }
+check "   and no frame while you follow nobody" "$(framed)" "false"
 js "@bridge [...document.querySelectorAll('.bridge-cursor')].find((c) => c.textContent === 'Mika').click(); return 1" >/dev/null; settle 1
 check "2 clicking the edge arrow goes there" "$(arrows)" "Mika:here Yoshie:up"
 pointer 2 row40; settle 0.8
+check "   with a frame in their colour" "$(framed)" "true"
+snap following "Following Mika"
 check "   and follows from then on" "$(arrows | grep -o 'Mika:here')" "Mika:here"
 js "dispatchEvent(new WheelEvent('wheel', { deltaY: 10 })); return 1" >/dev/null
 check "   until you scroll yourself" "$(js "@bridge return __bridge.following()")" "null"
+check "   and the frame goes" "$(framed)" "false"
 js "scrollTo(0, 0); return 1" >/dev/null; settle 0.5
 js "@bridge __bridge.visit(__bridge.here().find((person) => person.name === 'Mika').devices); return 1" >/dev/null; settle 1
 check "   clicking someone's avatar goes there too" "$(arrows | grep -o 'Mika:here')" "Mika:here"
@@ -52,6 +57,12 @@ js "@bridge const box = (id) => ({ selector: id, tag: 'p', classes: [], index: 0
   say(start, '#row1'); await new Promise((done) => setTimeout(done, 1200)); say(start + 100, '#row2'); await new Promise((done) => setTimeout(done, 10)); say(start + 180, '#row6', start + 130); return 1" >/dev/null; settle 1
 check "   after a stall it still ends where the person is" "$(js "@bridge const top = [...document.querySelectorAll('.bridge-cursor')].find((c) => c.textContent === 'Late').style.translate.split(' ').map(parseFloat)[1], row = document.querySelector('#row6').getBoundingClientRect(); return Math.abs(top - row.top - row.height / 2) < 2")" "true"
 js "@bridge __bridge.point({ id: 'late', gone: true }); return 1" >/dev/null
+js "@bridge __bridge.point({ id: '', name: 'Mac', colour: 0, anchor: { selector: '#row110', tag: 'p', classes: [], index: 0, text: '', x: 0.5, y: 0.5, size: [1000, 40], dx: 0, dy: 0, width: 1000, from: [500, 4400] }, selection: null, at: Date.now() }); __bridge.visit(['']); return 1" >/dev/null; settle 1
+frame() { js "@bridge const f = document.querySelector('.bridge-following'); return !!f && !f.hidden"; }
+check "   following your own Mac shows the frame too" "$(frame)" "true"
+js "dispatchEvent(new WheelEvent('wheel', { deltaY: 10 })); return 1" >/dev/null
+check "   and it goes once you scroll" "$(frame)" "false"
+js "@bridge __bridge.point({ id: '', gone: true }); scrollTo(0, 0); return 1" >/dev/null; settle 0.5
 pointer 1 gone aside
 settle 0.5
 check "3 pointing at something this page lacks hides the arrow" "$(arrows | grep -o 'Yoshie:[a-z]*')" "Yoshie:hidden"

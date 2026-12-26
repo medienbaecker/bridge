@@ -1318,6 +1318,10 @@ function __bridgeInit(options) {
     people.bar?.update();
   };
 
+  people.frame = document.createElement('div');
+  people.frame.className = 'bridge-following';
+  people.frame.hidden = true;
+
   people.meet = function (together, here) {
     people.here = here;
     people.bar?.update();
@@ -1797,6 +1801,12 @@ function __bridgeInit(options) {
       el.style.setProperty('--bridge-person', colourOf(cursor.colour));
       el.querySelector('span').textContent = cursor.name;
     }
+    const leader = people.cursors.get(people.following);
+    people.frame.hidden = !leader;
+    if (leader) {
+      people.frame.style.setProperty('--bridge-person', colourOf(leader.colour));
+      if (!people.frame.isConnected) root.appendChild(people.frame);
+    }
     const waiting = [...people.cursors].some(([id, cursor]) => cursor.tapped || !people.pointers.get(id).shape);
     if (!waiting && !document.hidden) { people.drawing ||= requestAnimationFrame(people.draw); return; }
     cancelAnimationFrame(people.drawing);
@@ -1816,7 +1826,7 @@ function __bridgeInit(options) {
   };
 
   for (const type of ['scroll', 'resize']) addEventListener(type, () => { people.scrolled = true; if (people.cursors.size) people.place(); people.look(); people.carried(); }, { capture: true, passive: true });
-  for (const type of ['wheel', 'touchmove', 'keydown']) addEventListener(type, () => { if (people.following) { people.following = null; people.place(); } }, { capture: true, passive: true });
+  for (const type of ['wheel', 'touchmove', 'keydown']) addEventListener(type, () => { if (people.following !== null) { people.following = null; people.place(); } }, { capture: true, passive: true });
 
   if (options.visitor && !app && !window.webkit?.messageHandlers?.toolbar) {
     people.bar = document.createElement('div');
