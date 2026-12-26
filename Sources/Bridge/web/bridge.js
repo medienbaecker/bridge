@@ -1658,56 +1658,68 @@ function __bridgeInit(options) {
       if (!spot && cursor.anchor && trail.x !== null && now - trail.lost < 300) { moving = true; continue; }
       if (!spot) { el.hidden = true; trail.x = null; continue; }
       trail.lost = now;
-      const label = el.querySelector('span'), before = el.dataset.off;
-      const looking = cursor.touch && !cursor.tapped;
+      const before = el.dataset.off, looking = cursor.touch && !cursor.tapped;
       const view = looking && [0, 1].map((side) => people.level(trail, now, side) ?? spot[1]).sort((a, b) => a - b);
       const mode = view ? (view[1] < 24 ? 'up' : view[0] > innerHeight - 24 ? 'down' : '') : people.edge(spot, before);
       if (looking && !mode) { el.hidden = true; trail.x = null; moving ||= trail.samples.length > 1; continue; }
       el.hidden = false;
       const arriving = trail.x === null;
-      const flip = !mode && spot[0] + 24 + label.offsetWidth > innerWidth - (el.hasAttribute('data-flip') ? 24 : 0);
-      if (arriving || mode !== before || flip !== el.hasAttribute('data-flip') || !!cursor.touch !== el.hasAttribute('data-touch')) {
-        const from = label.getBoundingClientRect();
-        el.dataset.off = mode;
-        el.toggleAttribute('data-touch', !!cursor.touch);
-        el.toggleAttribute('data-flip', flip);
-        el.title = mode ? `Follow ${cursor.name}` : '';
-        if (mode) label.style.translate = '';
-        const to = label.getBoundingClientRect(), across = from.left - to.left, down = from.top - to.top;
-        if (!arriving && !still && !before !== !mode) { trail.x += across; trail.y += down; }
-        else if (!arriving && !still && !mode && !before) label.animate([{ translate: `${across}px ${down}px` }, { translate: '0 0' }], { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', composite: 'add' });
-      }
-      const place = ([x, y]) => (mode ? [cursor.touch ? innerWidth - el.offsetWidth - 12 : within(x, 12, innerWidth - el.offsetWidth - 12), within(y, 12, innerHeight - el.offsetHeight - (people.bar ? 76 : 12))] : [x, y]);
-      const goal = place(spot);
-      if (mode) {
-        const step = el.offsetHeight + 4, up = goal[1] > innerHeight / 2 ? -1 : 1;
-        while (tags.some((tag) => Math.abs(tag[0] - goal[0]) < el.offsetWidth + 4 && Math.abs(tag[1] - goal[1]) < step)) goal[1] += up * step;
-        tags.push(goal);
-      }
+      people.turn(el, cursor, trail, spot, mode, still);
+      const goal = mode ? people.beside(el, cursor, spot, tags) : spot;
       if (arriving || still || (cursor.tapped && !mode)) { [trail.x, trail.y] = goal; trail.soft = null; }
-      else {
-        if (!mode && !before && trail.scroll) { trail.x += trail.scroll[0]; trail.y += trail.scroll[1]; }
-        const elapsed = now - trail.frame > 50 ? 17 : now - trail.frame;
-        trail.delay += within(trail.want - trail.delay, -elapsed * 0.05, elapsed * 0.3);
-        const drawn = [trail.x, trail.y];
-        const pulled = trail.moved ? drawn.map((value, index) => value - trail.moved[index]) : [0, 0];
-        trail.soft = (trail.soft || drawn).map((value, index) => value + (trail.soft ? pulled[index] : 0));
-        const distance = Math.hypot(...goal.map((value, index) => value - drawn[index]));
-        const share = distance < 0.1 ? 1 : 1 - Math.exp(-elapsed / softness);
-        const early = distance < 0.1 ? 1 : 1 - Math.exp(-elapsed / (softness + Math.min(Math.hypot(...goal.map((value, index) => value - trail.soft[index])) / 4, 90)));
-        trail.soft = trail.soft.map((value, index) => value + (goal[index] - value) * early);
-        [trail.x, trail.y] = drawn.map((value, index) => value + (trail.soft[index] - value) * share);
-        moving ||= share < 1 || trail.samples.length > 1 || Math.hypot(...(trail.lean?.pace || [0])) > 1;
-      }
+      else moving = people.approach(trail, goal, now, !mode && !before) || moving;
       trail.moved = [trail.x, trail.y];
       trail.scroll = null;
       trail.frame = now;
       trail.rest = spot;
-      el.style.translate = `${trail.x}px ${trail.y - shifted}px`;
-      if (!mode && !cursor.touch) label.style.translate = `0 ${Math.min(0, innerHeight - (people.bar ? 76 : 12) - 16 - label.offsetHeight - trail.y)}px`;
-      if (arriving) el.animate([{ opacity: 0, scale: 0.8 }, { opacity: 1, scale: 1 }], { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+      people.draw(el, cursor, trail, mode, shifted, arriving);
     }
     if (moving) people.gliding = requestAnimationFrame(people.glide);
+  };
+
+  people.turn = function (el, cursor, trail, spot, mode, still) {
+    const label = el.querySelector('span'), before = el.dataset.off, arriving = trail.x === null;
+    const flip = !mode && spot[0] + 24 + label.offsetWidth > innerWidth - (el.hasAttribute('data-flip') ? 24 : 0);
+    if (!arriving && mode === before && flip === el.hasAttribute('data-flip') && !!cursor.touch === el.hasAttribute('data-touch')) return;
+    const from = label.getBoundingClientRect();
+    el.dataset.off = mode;
+    el.toggleAttribute('data-touch', !!cursor.touch);
+    el.toggleAttribute('data-flip', flip);
+    el.title = mode ? `Follow ${cursor.name}` : '';
+    if (mode) label.style.translate = '';
+    const to = label.getBoundingClientRect(), across = from.left - to.left, down = from.top - to.top;
+    if (!arriving && !still && !before !== !mode) { trail.x += across; trail.y += down; }
+    else if (!arriving && !still && !mode && !before) label.animate([{ translate: `${across}px ${down}px` }, { translate: '0 0' }], { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', composite: 'add' });
+  };
+
+  people.beside = function (el, cursor, [x, y], tags) {
+    const right = innerWidth - el.offsetWidth - 12, step = el.offsetHeight + 4;
+    const goal = [cursor.touch ? right : within(x, 12, right), within(y, 12, innerHeight - el.offsetHeight - (people.bar ? 76 : 12))], up = goal[1] > innerHeight / 2 ? -1 : 1;
+    while (tags.some((tag) => Math.abs(tag[0] - goal[0]) < el.offsetWidth + 4 && Math.abs(tag[1] - goal[1]) < step)) goal[1] += up * step;
+    tags.push(goal);
+    return goal;
+  };
+
+  people.approach = function (trail, goal, now, scrolls) {
+    if (scrolls && trail.scroll) { trail.x += trail.scroll[0]; trail.y += trail.scroll[1]; }
+    const elapsed = now - trail.frame > 50 ? 17 : now - trail.frame;
+    trail.delay += within(trail.want - trail.delay, -elapsed * 0.05, elapsed * 0.3);
+    const drawn = [trail.x, trail.y];
+    const pulled = trail.moved ? drawn.map((value, index) => value - trail.moved[index]) : [0, 0];
+    trail.soft = (trail.soft || drawn).map((value, index) => value + (trail.soft ? pulled[index] : 0));
+    const distance = Math.hypot(...goal.map((value, index) => value - drawn[index]));
+    const share = distance < 0.1 ? 1 : 1 - Math.exp(-elapsed / softness);
+    const early = distance < 0.1 ? 1 : 1 - Math.exp(-elapsed / (softness + Math.min(Math.hypot(...goal.map((value, index) => value - trail.soft[index])) / 4, 90)));
+    trail.soft = trail.soft.map((value, index) => value + (goal[index] - value) * early);
+    [trail.x, trail.y] = drawn.map((value, index) => value + (trail.soft[index] - value) * share);
+    return share < 1 || trail.samples.length > 1 || Math.hypot(...(trail.lean?.pace || [0])) > 1;
+  };
+
+  people.draw = function (el, cursor, trail, mode, shifted, arriving) {
+    const label = el.querySelector('span');
+    el.style.translate = `${trail.x}px ${trail.y - shifted}px`;
+    if (!mode && !cursor.touch) label.style.translate = `0 ${Math.min(0, innerHeight - (people.bar ? 76 : 12) - 16 - label.offsetHeight - trail.y)}px`;
+    if (arriving) el.animate([{ opacity: 0, scale: 0.8 }, { opacity: 1, scale: 1 }], { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
   };
 
   people.scrolled = function () {
