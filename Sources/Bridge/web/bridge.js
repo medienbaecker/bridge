@@ -1661,7 +1661,7 @@ function __bridgeInit(options) {
 
   people.drawArrow = function (el, cursor, pointer, side, { corner, tags }) {
     const label = el.querySelector('span'), before = pointer.shape, isRenamed = pointer.name !== cursor.name, isCalm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const floor = innerHeight - (people.bar ? 76 : people.frame.hidden ? 12 : people.frame.firstChild.offsetHeight + 12);
+    const ceiling = people.frame.firstChild.offsetHeight + 12, floor = innerHeight - (people.bar ? 76 : 12);
     if (isRenamed) {
       people.wear(el, cursor, { side: '', isTouch: !!cursor.touch, isFlipped: false });
       pointer.label = [label.offsetWidth, label.offsetHeight];
@@ -1684,7 +1684,7 @@ function __bridgeInit(options) {
     let by = side ? { x: 0, y: 0 } : undefined;
     if (!before || isRenamed) turn();
     else if (isSwitched) by = turn();
-    const goal = side ? people.besideEdge(pointer, tags, floor) : { x: pointer.spot[0], y: pointer.spot[1] };
+    const goal = side ? people.besideEdge(pointer, tags, ceiling, floor) : { x: pointer.spot[0], y: pointer.spot[1] };
     pointer.drawn = isCalm || cursor.tapped ? goal : coop.settle(pointer.playback, goal, by);
     put(pointer.drawn);
     if (!before) el.animate([{ opacity: 0, scale: 0.8 }, { opacity: 1, scale: 1 }], { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
@@ -1701,10 +1701,10 @@ function __bridgeInit(options) {
     el.title = side ? `Follow ${cursor.name}` : '';
   };
 
-  people.besideEdge = function (pointer, tags, floor) {
+  people.besideEdge = function (pointer, tags, ceiling, floor) {
     const [width, height] = pointer.size, right = innerWidth - width - 12;
     const x = pointer.shape.isTouch ? right : within(pointer.spot[0], 12, right), step = height + 4;
-    let y = { up: 12, down: floor - height }[pointer.shape.side] ?? within(pointer.spot[1], 12, floor - height);
+    let y = { up: ceiling, down: floor - height }[pointer.shape.side] ?? within(pointer.spot[1], ceiling, floor - height);
     const inwards = y > innerHeight / 2 ? -step : step;
     while (tags.some((tag) => Math.abs(tag.x - x) < width + 4 && Math.abs(tag.y - y) < step)) y += inwards;
     tags.push({ x, y });

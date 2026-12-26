@@ -328,6 +328,7 @@ code:is([data-quote], [data-quoted])::before { content: attr(data-quote) attr(da
 .bridge-following { --person: var(--bridge-person); z-index: 2147482999; }
 .bridge-following button { font-family: -apple-system, system-ui, sans-serif; }
 .bridge-following[hidden] { display: none; }
+@media (width < 720px) { :root:has(> .bridge-following:not([hidden])) .bridge-earlier { top: calc(env(safe-area-inset-top, 0px) + 32px); } }
 .bridge-cursor { position: fixed; top: 0; left: 0; z-index: 2147483001; color-scheme: light dark; pointer-events: none; will-change: translate; transition: opacity 180ms, display 180ms allow-discrete; }
 .bridge-cursor[hidden] { display: none; opacity: 0; }
 .bridge-cursor[data-touch][hidden] i { opacity: 0; }
