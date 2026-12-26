@@ -26,7 +26,7 @@ settle 0.4
 quoted=$(python3 -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$page")
 for n in 1 2; do curl -sN --retry 5 --retry-connrefused "http://127.0.0.1:$((door + n))/events?page=$quoted&client=c$n" >/dev/null & proxies+=($!); done
 settle 0.5
-post() { curl -s -m 5 -X POST -H 'Content-Type: application/json' --data "$(jq -c '.at = (now * 1000)' <<< "$2")" "http://127.0.0.1:$((door + $1))/message?page=$quoted&client=c$1" >/dev/null; }
+post() { curl -s -m 5 -X POST -H 'Content-Type: application/json' --data "$(jq -c '.at = (now * 1000) | if .anchor then .anchor.from = [.anchor.x * 1000, (.anchor.selector | gsub("[^0-9]"; "") | tonumber? // 0) * 40] else . end' <<< "$2")" "http://127.0.0.1:$((door + $1))/message?page=$quoted&client=c$1" >/dev/null; }
 js() { bridge --js "$page" "$1" | jq -r 'if type == "string" then . else tojson end'; }
 pointer() { post "$1" "{\"type\":\"cursor\",\"anchor\":{\"selector\":\"#$2\",\"tag\":\"${3:-p}\",\"classes\":[],\"index\":0,\"text\":\"\",\"x\":0.5,\"y\":0.5,\"size\":[1000,40],\"dx\":0,\"dy\":0,\"width\":1000},\"selection\":null}"; settle 0.3; }
 arrows() { js "@bridge return [...document.querySelectorAll('.bridge-cursor')].map((c) => c.textContent + ':' + (c.hidden ? 'hidden' : c.dataset.off || 'here')).sort().join(' ')"; }
@@ -47,7 +47,7 @@ js "scrollTo(0, 0); return 1" >/dev/null; settle 0.5
 js "@bridge __bridge.visit(__bridge.here().find((person) => person.name === 'Mika').devices); return 1" >/dev/null; settle 1
 check "   clicking someone's avatar goes there too" "$(arrows | grep -o 'Mika:here')" "Mika:here"
 js "dispatchEvent(new WheelEvent('wheel', { deltaY: 10 })); scrollTo(0, 0); return 1" >/dev/null
-js "@bridge const box = (id) => ({ selector: id, tag: 'p', classes: [], index: 0, text: '', x: 0.5, y: 0.5, size: [1000, 40], dx: 0, dy: 0, width: 1000 }), start = Date.now();
+js "@bridge const box = (id) => ({ selector: id, tag: 'p', classes: [], index: 0, text: '', x: 0.5, y: 0.5, size: [1000, 40], dx: 0, dy: 0, width: 1000, from: [500, id.slice(4) * 40] }), start = Date.now();
   const say = (at, id, step = at) => __bridge.point({ id: 'late', name: 'Late', colour: 3, anchor: box(id), selection: null, at, trail: [{ anchor: box(id), at: step }] });
   say(start, '#row1'); await new Promise((done) => setTimeout(done, 1200)); say(start + 100, '#row2'); await new Promise((done) => setTimeout(done, 10)); say(start + 180, '#row6', start + 130); return 1" >/dev/null; settle 1
 check "   after a stall it still ends where the person is" "$(js "@bridge const top = [...document.querySelectorAll('.bridge-cursor')].find((c) => c.textContent === 'Late').style.translate.split(' ').map(parseFloat)[1], row = document.querySelector('#row6').getBoundingClientRect(); return Math.abs(top - row.top - row.height / 2) < 2")" "true"
@@ -89,7 +89,7 @@ check "   a name near the right edge flips inwards" "$(js "@bridge const c = [..
 curl -sN "http://127.0.0.1:$((door + 1))/events?page=$quoted&client=watching" > "$CASE_DIR/visitor-events" & proxies+=($!)
 curl -sN "http://127.0.0.1:$BRIDGE_SERVE_PORT/events?page=$quoted&client=phone" > "$CASE_DIR/phone-events" & phone=$!; proxies+=($phone)
 settle 0.3
-curl -s -m 5 -X POST -H 'Content-Type: application/json' --data '{"type":"cursor","anchor":{"selector":"#row4","tag":"p","classes":[],"index":0,"text":"","x":0.6,"y":0.5,"size":[1000,40],"dx":0,"dy":0,"width":1000},"selection":null,"touch":true,"tapped":true}' "http://127.0.0.1:$BRIDGE_SERVE_PORT/message?page=$quoted&client=phone" >/dev/null; settle 0.3
+curl -s -m 5 -X POST -H 'Content-Type: application/json' --data '{"type":"cursor","anchor":{"selector":"#row4","tag":"p","classes":[],"index":0,"text":"","x":0.6,"y":0.5,"size":[1000,40],"dx":0,"dy":0,"width":1000,"from":[600,160]},"selection":null,"touch":true,"tapped":true}' "http://127.0.0.1:$BRIDGE_SERVE_PORT/message?page=$quoted&client=phone" >/dev/null; settle 0.3
 check "   your own phone shows on your Mac as Phone" "$(dot Phone)" "true  28"
 check "   while visitors see it under your name" "$(sed -n 's/^data: //p' "$CASE_DIR/visitor-events" | jq -r '.args.cursor.name // empty' | sort -u)" "Thomas"
 js "@bridge document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 200, clientY: 120 })); return 1" >/dev/null; settle 0.4
@@ -112,7 +112,7 @@ own=$(python3 -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.argv[1],
 move="@bridge document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 200, clientY: 60 })); return 1"
 check "8 a page open only here sends no cursor" "$(alone "@bridge return __bridge.together()")" "false"
 curl -sN "http://127.0.0.1:$BRIDGE_SERVE_PORT/events?page=$own&client=mine" > "$CASE_DIR/own-events" & phone=$!; proxies+=($phone); settle 0.4
-curl -s -m 5 -X POST -H 'Content-Type: application/json' --data '{"type":"cursor","anchor":{"selector":"#top","tag":"h1","classes":[],"index":0,"text":"","x":0.5,"y":0.5,"size":[1000,40],"dx":0,"dy":0,"width":1000},"selection":null,"touch":true,"tapped":true}' "http://127.0.0.1:$BRIDGE_SERVE_PORT/message?page=$own&client=mine" >/dev/null; settle 0.3
+curl -s -m 5 -X POST -H 'Content-Type: application/json' --data '{"type":"cursor","anchor":{"selector":"#top","tag":"h1","classes":[],"index":0,"text":"","x":0.5,"y":0.5,"size":[1000,40],"dx":0,"dy":0,"width":1000,"from":[500,0]},"selection":null,"touch":true,"tapped":true}' "http://127.0.0.1:$BRIDGE_SERVE_PORT/message?page=$own&client=mine" >/dev/null; settle 0.3
 check "   open on your phone too, its taps show without sharing" "$(alone "@bridge return document.querySelector('.bridge-cursor')?.textContent")" "Phone"
 alone "$move" >/dev/null; settle 0.4
 check "   and the phone gets the Mac's pointer" "$(sed -n 's/^data: //p' "$CASE_DIR/own-events" | jq -r '.args.cursor.name // empty' | sort -u)" "Mac"
@@ -128,7 +128,7 @@ kill $phone; settle 0.5
 check "   closed on the phone, the Mac stops too" "$(alone "@bridge return [__bridge.together(), document.querySelectorAll('.bridge-cursor').length].join(' ')")" "false 0"
 
 join() { curl -sN "http://127.0.0.1:$BRIDGE_SERVE_PORT/events?page=$own&client=$1&device=$2" >/dev/null & proxies+=($!); settle 0.3; }
-touch() { curl -s -m 5 -X POST -H 'Content-Type: application/json' --data '{"type":"cursor","anchor":{"selector":"#top","tag":"h1","classes":[],"index":0,"text":"","x":0.5,"y":0.5,"size":[1000,40],"dx":0,"dy":0,"width":390},"selection":null,"touch":true,"tapped":false,"at":1}' "http://127.0.0.1:$BRIDGE_SERVE_PORT/message?page=$own&client=$1" >/dev/null; settle 0.4; }
+touch() { curl -s -m 5 -X POST -H 'Content-Type: application/json' --data '{"type":"cursor","anchor":{"selector":"#top","tag":"h1","classes":[],"index":0,"text":"","x":0.5,"y":0.5,"size":[1000,40],"dx":0,"dy":0,"width":390,"from":[195,0]},"selection":null,"touch":true,"tapped":false,"at":1}' "http://127.0.0.1:$BRIDGE_SERVE_PORT/message?page=$own&client=$1" >/dev/null; settle 0.4; }
 dots() { alone "@bridge return document.querySelectorAll('.bridge-cursor').length"; }
 alone "@bridge scrollTo(0, 0); window.__flash = []; new MutationObserver((records) => { for (const el of records.flatMap((r) => [...r.addedNodes])) if (el.classList?.contains('bridge-cursor')) setTimeout(() => __flash.push(getComputedStyle(el).display), 40); }).observe(document.documentElement, { childList: true, subtree: true }); return 1" >/dev/null
 join first pocket; touch first; settle 0.2
