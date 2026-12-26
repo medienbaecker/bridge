@@ -1,3 +1,4 @@
+// coop 0.1.0 c451634
 var coop = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -17,7 +18,7 @@ var coop = (() => {
   };
   var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-  // ../coop/src/playback.js
+  // src/playback.js
   var playback_exports = {};
   __export(playback_exports, {
     advance: () => advance,
@@ -114,22 +115,29 @@ var coop = (() => {
     if (before && !isMoving) pointer.leaps = playback.leaps++;
     if (!isMoving) Object.assign(pointer, { glide: still(), settled: null });
     const { glide, leaps } = pointer;
+    const held = isMoving && (before === to ? spot : locate(before) ?? place);
+    const here = from === to ? spot : (from.thing && locate(from)) ?? (held || spot);
+    const start = startOf(from, to, here, spot);
     const way = from.key && from.kind === to.kind ? share : 1;
-    const start = isStill(from, to) && (from === to ? spot : locate(from));
-    const along = (side) => start ? mix(start[side], spot[side], way) : spot[side] - to[side] + mix(from[side], to[side], way);
-    const isSame = start && isStill(before ?? from, to);
+    const along = (side) => mix(start[side], spot[side], way);
     if (isMoving) {
-      const held = before === to ? spot : before === from && start || (locate(before) ?? place);
       pointer.moved = carried(place, held);
+      const skipped = startOf(before, from, held, here);
       for (const side of ["x", "y"]) {
         shift(glide, side, place[side] + pointer.moved[side] - held[side]);
-        if (!isSame) shift(glide, side, held[side] - before[side] - spot[side] + to[side]);
+        if (before !== to) shift(glide, side, held[side] - skipped[side] + here[side] - start[side]);
       }
     }
     if (isMoving && (seen < played || pointer.skips !== skips)) for (const side of ["x", "y"]) shift(glide, side, drawn[side] - along(side) - glide[side][0]);
     Object.assign(pointer, { seen: time, place: spot, skips });
     return pointer.drawn = { ...spot, x: along("x") + glide.x[0], y: along("y") + glide.y[0], step: to, leaps };
   }
+  function startOf(from, to, here, spot) {
+    if (isStill(from, to)) return here;
+    const back = (side) => spot[side] - shared(to[side] - from[side], spot[side] - here[side]);
+    return { x: back("x"), y: back("y") };
+  }
+  var shared = (one, other) => one * other > 0 ? Math.sign(one) * Math.min(Math.abs(one), Math.abs(other)) : 0;
   function settle(playback, goal, by, name = "pointer") {
     const pointer = playback.pointers.get(name);
     const { settled, moved, passed, played: at } = pointer;
