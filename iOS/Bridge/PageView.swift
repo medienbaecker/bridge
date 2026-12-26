@@ -33,14 +33,21 @@ struct PageView: View {
     @ToolbarContentBuilder private var bar: some ToolbarContent {
         if !page.here.isEmpty {
             ToolbarItem(placement: .topBarTrailing) {
-                HStack(spacing: 4) {
+                HStack(spacing: -3) {
                     ForEach(page.here) { person in
                         Button { page.visit(person) } label: {
                             Text(person.initial)
                                 .font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(.white)
                                 .frame(width: 28, height: 28)
-                                .background(person.colour, in: .circle)
+                                .background {
+                                    Circle()
+                                        .fill(LinearGradient(colors: [person.colour.mix(with: .white, by: 0.16), person.colour], startPoint: .top, endPoint: .bottom))
+                                        .padding(2)
+                                        .background(.white, in: .circle)
+                                        .compositingGroup()
+                                        .shadow(color: .black.opacity(0.14), radius: 1, y: 1)
+                                }
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Go to \(person.name)")
