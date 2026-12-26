@@ -313,13 +313,13 @@ code:is([data-quote], [data-quoted])::before { content: attr(data-quote) attr(da
 
 :has(> .bridge-pick:not(.bridge-pick-value)) { position: relative; }
 .bridge-pick:not(.bridge-pick-value) { position: absolute; inset: -1px; margin: 0; outline: 2px solid var(--bridge-person); outline-offset: calc(var(--bridge-own, 0px) + var(--bridge-others, 0px) - 2px); border-radius: inherit; pointer-events: none; }
-.bridge-pick:not(.bridge-pick-value)::after, .bridge-pick-value::before { content: attr(data-initial); width: 18px; border-radius: 50%; background: var(--bridge-person); color: white; font: 600 10px/18px -apple-system, system-ui, sans-serif; text-align: center; }
-.bridge-pick:not(.bridge-pick-value)::after { position: absolute; z-index: 1; top: -8px; right: calc(11px + var(--bridge-beside, 0px)); }
+.bridge-pick:not(.bridge-pick-value)::after, .bridge-pick-value::before { --size: 22px; --rim: calc(var(--size) / 14); content: attr(data-initial); box-sizing: border-box; width: var(--size); height: var(--size); border: var(--rim) solid #fff; border-radius: 50%; background: linear-gradient(color-mix(in oklch, var(--bridge-person), white 16%), var(--bridge-person)) padding-box; box-shadow: 0 1px 2px rgb(0 0 0 / 0.14); color: #fff; font: 600 calc(var(--size) * 0.464) / calc(var(--size) - 2 * var(--rim)) -apple-system, system-ui, sans-serif; text-align: center; }
+.bridge-pick:not(.bridge-pick-value)::after { position: absolute; z-index: 1; top: -10px; right: calc(9px + var(--bridge-beside, 0px)); }
 :is([data-selected], :has(> input:checked)) > .bridge-pick { --bridge-own: 3px; }
 .bridge-pick + .bridge-pick { --bridge-others: 3px; --bridge-beside: 20px; }
 .bridge-pick + .bridge-pick + .bridge-pick { --bridge-others: 6px; --bridge-beside: 40px; }
 .bridge-pick-value { display: table; max-width: 100%; margin: 6px 0 0; padding: 3px 9px; border-radius: 9px; background: color-mix(in srgb, var(--bridge-person) 13%, Canvas); color: CanvasText; font: 12px/18px -apple-system, system-ui, sans-serif; pointer-events: none; overflow-wrap: anywhere; }
-.bridge-pick-value::before { display: inline-block; margin: 0 6px 0 -5px; }
+.bridge-pick-value::before { display: inline-block; margin: -2px 6px -2px -7px; }
 .bridge-pick-value::after { content: attr(data-value); }
 .bridge-said { padding: 10px 12px; font: 13px/1.45 -apple-system, system-ui, sans-serif; overflow-wrap: anywhere; }
 .bridge-said p { margin: 2px 0 0; }
