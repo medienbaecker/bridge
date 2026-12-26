@@ -901,7 +901,7 @@ function __bridgeInit(options) {
   const nth = (el) => (el.parentElement ? [...el.parentElement.children].filter((c) => c.localName === el.localName).indexOf(el) : 0);
 
   const pins = { list: [], els: new Map(), boxes: new Map(), drafts: {}, pending: null, dragging: null, mode: null };
-  const furniture = (el) => !!el?.closest?.('.bridge-pin, .bridge-composer, .bridge-box, .bridge-agents, .bridge-visitor, .bridge-earlier, .bridge-earlier-list');
+  const furniture = (el) => !!el?.closest?.('.bridge-pin, .bridge-composer, .bridge-box, .bridge-agents, .bridge-visitor, .bridge-following, .bridge-earlier, .bridge-earlier-list');
   const within = (value, least, most) => Math.min(Math.max(value, least), most);
 
   pins.anchor = function (x, y) {
@@ -1319,8 +1319,10 @@ function __bridgeInit(options) {
   };
 
   people.frame = document.createElement('div');
-  people.frame.className = 'bridge-following';
+  people.frame.className = 'bridge-following coop-following';
   people.frame.hidden = true;
+  people.frame.innerHTML = '<button type="button"></button>';
+  people.frame.firstChild.addEventListener('click', () => people.unfollow());
 
   people.meet = function (together, here) {
     people.here = here;
@@ -1659,7 +1661,7 @@ function __bridgeInit(options) {
 
   people.drawArrow = function (el, cursor, pointer, side, { corner, tags }) {
     const label = el.querySelector('span'), before = pointer.shape, isRenamed = pointer.name !== cursor.name, isCalm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const floor = innerHeight - (people.bar ? 76 : 12);
+    const floor = innerHeight - (people.bar ? 76 : people.frame.hidden ? 12 : people.frame.firstChild.offsetHeight + 12);
     if (isRenamed) {
       people.wear(el, cursor, { side: '', isTouch: !!cursor.touch, isFlipped: false });
       pointer.label = [label.offsetWidth, label.offsetHeight];
@@ -1776,6 +1778,12 @@ function __bridgeInit(options) {
     people.follow(cursor);
   };
 
+  people.unfollow = function () {
+    if (people.following === null) return;
+    people.following = null;
+    people.place();
+  };
+
   people.paint = function () {
     for (const name of people.names) CSS.highlights.delete(name);
     people.names = [];
@@ -1805,6 +1813,7 @@ function __bridgeInit(options) {
     people.frame.hidden = !leader;
     if (leader) {
       people.frame.style.setProperty('--bridge-person', colourOf(leader.colour));
+      people.frame.firstChild.textContent = `Following ${leader.name}`;
       if (!people.frame.isConnected) root.appendChild(people.frame);
     }
     const waiting = [...people.cursors].some(([id, cursor]) => cursor.tapped || !people.pointers.get(id).shape);
@@ -1826,7 +1835,8 @@ function __bridgeInit(options) {
   };
 
   for (const type of ['scroll', 'resize']) addEventListener(type, () => { people.scrolled = true; if (people.cursors.size) people.place(); people.look(); people.carried(); }, { capture: true, passive: true });
-  for (const type of ['wheel', 'touchmove', 'keydown']) addEventListener(type, () => { if (people.following !== null) { people.following = null; people.place(); } }, { capture: true, passive: true });
+  addEventListener('wheel', () => people.unfollow(), { capture: true, passive: true });
+  for (const type of ['touchmove', 'keydown']) addEventListener(type, (e) => { if (!people.frame.contains(e.target)) people.unfollow(); }, { capture: true, passive: true });
 
   if (options.visitor && !app && !window.webkit?.messageHandlers?.toolbar) {
     people.bar = document.createElement('div');

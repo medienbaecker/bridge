@@ -14,3 +14,8 @@
   position: absolute;
   inset: -11px;
 }
+:root .bridge-following.coop-following button {
+  block-size: 36px;
+  max-inline-size: 220px;
+  padding-block-end: 16px;
+}

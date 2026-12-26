@@ -44,6 +44,11 @@ check "2 clicking the edge arrow goes there" "$(arrows)" "Mika:here Yoshie:up"
 pointer 2 row40; settle 0.8
 check "   with a frame in their colour" "$(framed)" "true"
 snap following "Following Mika"
+label() { js "@bridge const l = document.querySelector('.bridge-following button'), box = l.getBoundingClientRect(); return [l.textContent, innerHeight - box.bottom, document.elementFromPoint(box.left + box.width / 2, box.top + 5) === l].join()"; }
+check "   whose label says who, at the bottom edge" "$(label)" "Following Mika,3,true"
+js "@bridge __bridge.point({ id: 'below', name: 'Below', colour: 5, anchor: { selector: '#row115', tag: 'p', classes: [], index: 0, text: '', x: 0.5, y: 0.5, size: [1000, 40], dx: 0, dy: 0, width: 1000, from: [500, 4600] }, selection: null, at: Date.now() }); return 1" >/dev/null; settle 0.6
+check "   a name waiting at the bottom stands above the label" "$(js "@bridge const [name, label] = [[...document.querySelectorAll('.bridge-cursor')].find((c) => c.textContent === 'Below'), document.querySelector('.bridge-following button')]; return [name.dataset.off, name.getBoundingClientRect().bottom < label.getBoundingClientRect().top].join()")" "down,true"
+js "@bridge __bridge.point({ id: 'below', gone: true }); return 1" >/dev/null
 check "   and follows from then on" "$(arrows | grep -o 'Mika:here')" "Mika:here"
 js "dispatchEvent(new WheelEvent('wheel', { deltaY: 10 })); return 1" >/dev/null
 check "   until you scroll yourself" "$(js "@bridge return __bridge.following()")" "null"
@@ -51,7 +56,9 @@ check "   and the frame goes" "$(framed)" "false"
 js "scrollTo(0, 0); return 1" >/dev/null; settle 0.5
 js "@bridge __bridge.visit(__bridge.here().find((person) => person.name === 'Mika').devices); return 1" >/dev/null; settle 1
 check "   clicking someone's avatar goes there too" "$(arrows | grep -o 'Mika:here')" "Mika:here"
-js "dispatchEvent(new WheelEvent('wheel', { deltaY: 10 })); scrollTo(0, 0); return 1" >/dev/null
+js "@bridge document.querySelector('.bridge-following button').click(); return 1" >/dev/null
+check "   a click on the label ends it" "$(js "@bridge return __bridge.following()") $(framed)" "null false"
+js "scrollTo(0, 0); return 1" >/dev/null
 js "@bridge const box = (id) => ({ selector: id, tag: 'p', classes: [], index: 0, text: '', x: 0.5, y: 0.5, size: [1000, 40], dx: 0, dy: 0, width: 1000, from: [500, id.slice(4) * 40] }), start = Date.now();
   const say = (at, id, step = at) => __bridge.point({ id: 'late', name: 'Late', colour: 3, anchor: box(id), selection: null, at, trail: [{ anchor: box(id), at: step }] });
   say(start, '#row1'); await new Promise((done) => setTimeout(done, 1200)); say(start + 100, '#row2'); await new Promise((done) => setTimeout(done, 10)); say(start + 180, '#row6', start + 130); return 1" >/dev/null; settle 1

@@ -8,7 +8,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
     static let runtime: String = {
         let web = Bundle.module.url(forResource: "web", withExtension: nil)!
         func read(_ name: String) -> String { (try? String(contentsOf: web.appendingPathComponent(name), encoding: .utf8)) ?? "" }
-        let css = ["page": read("page.css"), "ui": ".bridge-visitor {\n" + read("face.css") + "}\n" + read("ui.css")]
+        let css = ["page": read("page.css"), "ui": ".bridge-visitor {\n" + read("face.css") + "}\n:root {\n" + read("following.css") + "}\n" + read("ui.css")]
         return "const __BRIDGE_CSS = \(JSON.string(css, pretty: false));\nconst __BRIDGE_COLOURS = \(JSON.string(JSONValue.array(Face.colours.map { .string(String(format: "#%06x", $0)) }), pretty: false));\n" + read("idiomorph.js") + "\n" + read("marked.js") + "\n" + read("prism.js") + "\n" + read("diff.js") + "\n" + read("coop.js") + "\n" + read("bridge.js")
     }()
     static let pageAPI: String = {
