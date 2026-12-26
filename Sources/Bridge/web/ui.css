@@ -325,24 +325,22 @@ code:is([data-quote], [data-quoted])::before { content: attr(data-quote) attr(da
 .bridge-said p { margin: 2px 0 0; }
 
 .bridge-corner { position: fixed; top: 0; left: 0; width: 0; height: 0; pointer-events: none; }
-.bridge-cursor { position: fixed; top: 0; left: 0; z-index: 2147483001; margin: calc(-1 * var(--bridge-arrow-y)) 0 0 calc(-1 * var(--bridge-arrow-x)); pointer-events: none; will-change: translate; transition: opacity 180ms, display 180ms allow-discrete; }
+.bridge-cursor { position: fixed; top: 0; left: 0; z-index: 2147483001; color-scheme: light dark; pointer-events: none; will-change: translate; transition: opacity 180ms, display 180ms allow-discrete; }
 .bridge-cursor[hidden] { display: none; opacity: 0; }
 .bridge-cursor[data-touch][hidden] i { opacity: 0; }
-.bridge-cursor i { display: block; position: relative; width: var(--bridge-arrow-width); height: var(--bridge-arrow-height); }
-.bridge-cursor i::before, .bridge-cursor i::after { content: ""; position: absolute; inset: 0; mask: var(--bridge-arrow) 0 0 / 100% 100% no-repeat; }
-.bridge-cursor i::before { background: var(--bridge-person); }
-.bridge-cursor i::after { background: white; mask-mode: luminance; }
-.bridge-cursor span { position: absolute; left: calc(var(--bridge-arrow-x) + 11px); top: calc(var(--bridge-arrow-y) + 16px); padding: 1px 8px; border-radius: 10px; background: var(--bridge-person); color: white; font: 600 12px/18px -apple-system, system-ui, sans-serif; white-space: nowrap; }
-.bridge-cursor[data-flip] span { left: auto; right: calc(var(--bridge-arrow-width) - var(--bridge-arrow-x) + 4px); }
-.bridge-cursor[data-touch] { margin: 0; }
+.bridge-cursor i { display: block; position: relative; width: 19px; height: 19px; }
+.bridge-cursor b { display: block; }
+.bridge-cursor span { position: absolute; left: 13px; top: 16px; }
+.bridge-cursor[data-flip] span { left: auto; right: 23px; }
 .bridge-cursor[data-touch] i { width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; background: color-mix(in srgb, var(--bridge-person) 45%, transparent); box-shadow: inset 0 0 0 2px var(--bridge-person), 0 0 0 1.5px rgb(255 255 255 / 0.8); }
-.bridge-cursor[data-touch] i::before { content: none; }
-.bridge-cursor[data-touch] i::after { mask: none; border-radius: 50%; background: none; box-shadow: 0 0 0 2px var(--bridge-person); opacity: 0; }
+.bridge-cursor[data-touch] b { display: none; }
+.bridge-cursor[data-touch] i::after { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 2px var(--bridge-person); opacity: 0; }
 .bridge-cursor[data-touch] span { left: 18px; top: -10px; }
 .bridge-cursor[data-touch][data-flip] span { left: auto; right: 18px; }
-.bridge-cursor:not([data-off=""]) { margin: 0; pointer-events: auto; cursor: pointer; }
+.bridge-cursor:not([data-off=""]) { pointer-events: auto; cursor: pointer; }
 .bridge-cursor:not([data-off=""]) i { display: none; }
-.bridge-cursor:not([data-off=""]) span { position: static; display: block; box-shadow: 0 2px 6px rgb(0 0 0 / 0.25); }
+.bridge-cursor:not([data-off=""]) span { position: static; display: block; }
+.bridge-cursor span::before { color: light-dark(var(--bridge-person), oklch(from var(--bridge-person) 0.8 c h)); }
 .bridge-cursor[data-off="up"] span::before { content: "↑ "; }
 .bridge-cursor[data-off="down"] span::before { content: "↓ "; }
 .bridge-cursor[data-off="left"] span::before { content: "← "; }
@@ -350,5 +348,6 @@ code:is([data-quote], [data-quoted])::before { content: attr(data-quote) attr(da
 
 .bridge-visitor { position: fixed; right: 16px; bottom: 16px; z-index: 2147483002; display: flex; gap: 6px; padding: 6px; border-radius: 12px; background: Canvas; box-shadow: 0 0 0 1px var(--bridge-line), 0 4px 16px rgb(0 0 0 / 0.18); }
 .bridge-visitor button { margin: 0; }
-.bridge-visitor .bridge-face { width: 24px; height: 24px; align-self: center; padding: 0; border: 0; border-radius: 50%; background: var(--bridge-person); color: white; font: 600 11px/24px -apple-system, system-ui, sans-serif; }
+.bridge-visitor .bridge-face { --size: 24px; --person: var(--bridge-person); align-self: center; margin-right: calc(-6px - var(--size) * 3 / 28); font-family: -apple-system, system-ui, sans-serif; }
+.bridge-visitor .bridge-face:not(:has(+ .bridge-face)) { margin-right: 0; }
 .bridge-visitor button[aria-pressed="true"], .bridge-visitor button[data-act="send"]:not(:disabled) { background: AccentColor; color: white; }

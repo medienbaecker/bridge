@@ -1,4 +1,4 @@
-// coop 0.1.0 c451634
+// coop 0.1.0 2102b55
 var coop = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -18,16 +18,29 @@ var coop = (() => {
   };
   var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-  // src/playback.js
-  var playback_exports = {};
-  __export(playback_exports, {
+  // <stdin>
+  var stdin_exports = {};
+  __export(stdin_exports, {
+    BARE: () => BARE,
+    COUNTED: () => COUNTED,
+    NAME: () => NAME,
+    NAME_HEIGHT: () => NAME_HEIGHT,
     advance: () => advance,
+    arrowSvg: () => arrowSvg,
+    boxNode: () => boxNode,
+    colourOf: () => colourOf,
     hasArrived: () => hasArrived,
+    important: () => important,
+    nameNode: () => nameNode,
+    nameWidth: () => nameWidth,
     play: () => play,
     receive: () => receive,
+    setImportant: () => setImportant,
     settle: () => settle,
     startPlayback: () => startPlayback
   });
+
+  // src/playback.js
   var GAP = 40;
   var DRIFT = 600;
   var DELAY = { first: 70, least: 45, most: 150, spare: 12, calm: 0.06 };
@@ -35,6 +48,7 @@ var coop = (() => {
   var SOFT = 55;
   var LATE = 1e3;
   var KEPT = 5e3;
+  var MOST = 1e3;
   var MISSING = 300;
   var FRAME = 17;
   var EASE = { least: 28, most: 118, slope: 4 };
@@ -59,7 +73,7 @@ var coop = (() => {
       trail.push({ ...step, key: step.thing && JSON.stringify(step.thing), rest: JSON.stringify([step.place, step.view]) });
     }
     const { at } = news.at(-1);
-    while (trail[1]?.at < at - KEPT) trail.shift();
+    while (trail.length > MOST || trail[1]?.at < at - KEPT) trail.shift();
     const hasRested = now - playback.arrived > 1e3;
     playback.arrived = now;
     playback.offset = Math.min(hasRested ? Infinity : playback.offset, now - at);
@@ -164,5 +178,77 @@ var coop = (() => {
       glide[side] = [(first + second * time + third * time * time / 2) * fade, (second + third * time) * fade, third * fade];
     }
   }
-  return __toCommonJS(playback_exports);
+
+  // src/look.js
+  var COUNTED = 1e3;
+  var TURN = 137.508;
+  var SHADES = ["0.62 0.19", "0.42 0.15", "0.54 0.13"];
+  var SAME_SHADE = 8;
+  var FIRST = 20;
+  var ARROW = "M1.5.4 15.3 5.6c1.1.4 1.1 1.9 0 2.3L10 9.9 8 15.2c-.4 1.1-1.9 1.1-2.3 0L.5 1.4C.2.7.8.1 1.5.4Z";
+  var NAME_HEIGHT = 22;
+  var NAME_FONT = "600 12px system-ui, sans-serif";
+  var NAME_PADDING = 8;
+  var LONGEST_NAME = 240;
+  var WIDEST_NAME = 0.45;
+  var BARE = { all: "unset" };
+  var BOX = {
+    display: "block",
+    width: "max-content",
+    height: "auto",
+    margin: "0",
+    padding: "0",
+    border: "0",
+    float: "none",
+    background: "none",
+    "font-style": "normal",
+    visibility: "inherit",
+    "color-scheme": "inherit"
+  };
+  var LINE = { transform: "none", opacity: "1", filter: "none" };
+  var NAME = {
+    padding: `0 ${NAME_PADDING}px`,
+    "box-sizing": "border-box",
+    height: `${NAME_HEIGHT}px`,
+    "max-width": `min(${LONGEST_NAME}px, ${WIDEST_NAME * 100}vw)`,
+    overflow: "hidden",
+    "border-radius": `${NAME_HEIGHT / 2}px`,
+    font: NAME_FONT,
+    "line-height": `${NAME_HEIGHT}px`,
+    "letter-spacing": "normal",
+    "text-transform": "none",
+    "white-space": "nowrap",
+    "text-overflow": "ellipsis",
+    "-webkit-font-smoothing": "antialiased",
+    color: "light-dark(#000, #fff)",
+    background: "light-dark(rgb(255 255 255/.72), rgb(40 40 39/.72))",
+    "backdrop-filter": "blur(12px) saturate(1.5)",
+    "box-shadow": "inset 0 .75px .5px light-dark(rgb(255 255 255/.9), rgb(255 255 255/.25)), inset 0 -.75px .5px light-dark(rgb(255 255 255/.5), rgb(255 255 255/.14)), 0 0 0 .5px rgb(0 0 0/.12), 0 1px 2px rgb(0 0 0/.08)"
+  };
+  function colourOf(id) {
+    const index = (id - 1) % COUNTED;
+    return `oklch(${SHADES[Math.floor(index / SAME_SHADE) % SHADES.length]} ${(FIRST + index * TURN) % 360})`;
+  }
+  function setImportant(node, look) {
+    for (const [property, value] of Object.entries(look)) node.style.setProperty(property, value, "important");
+  }
+  var important = (look) => Object.entries(look).map(([property, value]) => `${property}:${value}!important`).join(";");
+  function boxNode(page, look) {
+    const node = page.createElement("i");
+    node.ariaHidden = "true";
+    node.style.all = "initial";
+    setImportant(node, { ...BOX, ...look });
+    return node;
+  }
+  var arrowSvg = (colour) => `<svg viewBox="0 0 18 18" aria-hidden="true" style='${important({ ...BARE, display: "block", width: "19px", height: "19px", overflow: "visible", filter: "drop-shadow(0 1px 1px rgb(0 0 0/.22))" })}'><path d="${ARROW}" style='${important({ ...LINE, fill: colour, stroke: "#fff", "stroke-width": "2.75px", "stroke-linejoin": "round", "paint-order": "stroke" })}'/></svg>`;
+  var nameNode = (page, look) => boxNode(page, { ...NAME, ...look });
+  var ruler;
+  function nameWidth(page, name) {
+    if (!ruler) {
+      ruler = document.createElement("canvas").getContext("2d");
+      ruler.font = NAME_FONT;
+    }
+    return Math.min(LONGEST_NAME, page.defaultView.innerWidth * WIDEST_NAME, ruler.measureText(name).width + 2 * NAME_PADDING);
+  }
+  return __toCommonJS(stdin_exports);
 })();

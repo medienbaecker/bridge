@@ -82,7 +82,7 @@ js "document.querySelector('#row110').scrollIntoView({ block: 'center' }); retur
 check "   and goes once you scroll there yourself" "$(arrows)" "Mika:hidden Yoshie:hidden"
 js "scrollTo(0, 0); return 1" >/dev/null; settle 0.4
 pointer 1 row4
-check "   a mouse brings the arrow back" "$(dot Yoshie)" "false  $(js "@bridge return Math.round(__BRIDGE_ARROW.width)")"
+check "   a mouse brings the arrow back" "$(dot Yoshie)" "false  19"
 post 1 '{"type":"cursor","anchor":{"selector":"#row4","tag":"p","classes":[],"index":0,"text":"","x":1,"y":0.5,"size":[1000,40],"dx":0,"dy":0,"width":1000},"selection":null}'; settle 0.3
 check "   a name near the right edge flips inwards" "$(js "@bridge const c = [...document.querySelectorAll('.bridge-cursor')].find((c) => c.textContent === 'Yoshie'); return c.hasAttribute('data-flip') && c.querySelector('span').getBoundingClientRect().right <= innerWidth")" "true"
 

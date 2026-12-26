@@ -1807,9 +1807,8 @@ function __bridgeInit(options) {
     const el = document.createElement('div');
     el.className = 'bridge-cursor';
     el.hidden = true;
-    el.innerHTML = '<i></i><span></span>';
-    el.style.setProperty('--bridge-arrow', `url("${__BRIDGE_ARROW.url}")`);
-    for (const side of ['width', 'height', 'x', 'y']) el.style.setProperty(`--bridge-arrow-${side}`, `${__BRIDGE_ARROW[side]}px`);
+    el.innerHTML = `<i><b>${coop.arrowSvg('var(--bridge-person)')}</b></i><span></span>`;
+    coop.setImportant(el.lastChild, coop.NAME);
     el.addEventListener('click', () => people.visit([id]));
     root.appendChild(el);
     people.els.set(id, el);
@@ -1828,7 +1827,7 @@ function __bridgeInit(options) {
       for (const face of people.bar.querySelectorAll('.bridge-face')) face.remove();
       comment.before(...people.here.map((person) => {
         const face = document.createElement('button');
-        face.className = 'bridge-face';
+        face.className = 'bridge-face coop-face';
         face.textContent = initial(person.name);
         face.title = person.name;
         face.setAttribute('aria-label', `Go to ${person.name}`);

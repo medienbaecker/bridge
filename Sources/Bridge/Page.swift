@@ -8,17 +8,8 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
     static let runtime: String = {
         let web = Bundle.module.url(forResource: "web", withExtension: nil)!
         func read(_ name: String) -> String { (try? String(contentsOf: web.appendingPathComponent(name), encoding: .utf8)) ?? "" }
-        let css = ["page": read("page.css"), "ui": read("ui.css")]
-        return "const __BRIDGE_CSS = \(JSON.string(css, pretty: false));\nconst __BRIDGE_ARROW = \(JSON.string(arrow, pretty: false));\nconst __BRIDGE_COLOURS = \(JSON.string(JSONValue.array(Face.colours.map { .string(String(format: "#%06x", $0)) }), pretty: false));\n" + read("idiomorph.js") + "\n" + read("marked.js") + "\n" + read("prism.js") + "\n" + read("diff.js") + "\n" + read("coop.js") + "\n" + read("bridge.js")
-    }()
-    static let arrow: [String: JSONValue] = {
-        let cursor = NSCursor.arrow
-        var rect = NSRect(origin: .zero, size: cursor.image.size)
-        guard let image = cursor.image.cgImage(forProposedRect: &rect, context: nil, hints: [.ctm: AffineTransform(scale: 2)]),
-              let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else { return [:] }
-        return ["url": .string("data:image/png;base64," + png.base64EncodedString()),
-                "width": .number(cursor.image.size.width), "height": .number(cursor.image.size.height),
-                "x": .number(cursor.hotSpot.x), "y": .number(cursor.hotSpot.y)]
+        let css = ["page": read("page.css"), "ui": ".bridge-visitor {\n" + read("face.css") + "}\n" + read("ui.css")]
+        return "const __BRIDGE_CSS = \(JSON.string(css, pretty: false));\nconst __BRIDGE_COLOURS = \(JSON.string(JSONValue.array(Face.colours.map { .string(String(format: "#%06x", $0)) }), pretty: false));\n" + read("idiomorph.js") + "\n" + read("marked.js") + "\n" + read("prism.js") + "\n" + read("diff.js") + "\n" + read("coop.js") + "\n" + read("bridge.js")
     }()
     static let pageAPI: String = {
         let web = Bundle.module.url(forResource: "web", withExtension: nil)!
