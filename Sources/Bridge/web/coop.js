@@ -1,4 +1,4 @@
-// coop 0.1.0 2102b55
+// coop 0.1.0 6ad74d1
 var coop = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -43,13 +43,14 @@ var coop = (() => {
   // src/playback.js
   var GAP = 40;
   var DRIFT = 600;
-  var DELAY = { first: 70, least: 45, most: 150, spare: 12, calm: 0.06 };
+  var DELAY = { first: 70, least: 45, most: 150, spare: 12, calm: 0.06, remembered: 1e4, oneLateIn: 128 };
   var STRETCH = 1500;
   var SOFT = 55;
   var LATE = 1e3;
   var KEPT = 5e3;
   var MOST = 1e3;
   var MISSING = 300;
+  var TOGETHER = 5;
   var FRAME = 17;
   var EASE = { least: 28, most: 118, slope: 4 };
   var HERE = 0.05;
@@ -57,7 +58,7 @@ var coop = (() => {
   var still = () => ({ x: [0, 0, 0], y: [0, 0, 0] });
   var isStill = (one, other) => one.x === other.x && one.y === other.y && one.key === other.key;
   var isRest = ([from, to]) => isStill(from, to) && from.rest === to.rest;
-  var startPlayback = (carried = (last, spot) => ({ x: spot.x - last.x, y: spot.y - last.y })) => ({ moment: null, carried, pointers: /* @__PURE__ */ new Map(), trail: [], arrived: -Infinity, offset: Infinity, delay: DELAY.first, head: null, time: null, paused: 0, skips: 0, leaps: 0 });
+  var startPlayback = (carried = (last, spot) => ({ x: spot.x - last.x, y: spot.y - last.y })) => ({ moment: null, carried, pointers: /* @__PURE__ */ new Map(), trail: [], arrived: -Infinity, offset: Infinity, delay: DELAY.first, waits: [], head: null, time: null, paused: 0, skips: 0, leaps: 0 });
   function receive(playback, steps, now) {
     const { trail } = playback;
     const newest = trail.at(-1)?.at ?? -Infinity;
@@ -65,7 +66,7 @@ var coop = (() => {
     for (const step of steps) if (step.at > (news.at(-1)?.at ?? newest)) news.push(step);
     if (!news.length) return;
     leaveOutPause(playback, now, 0);
-    if (news[0].at - newest <= GAP) adapt(playback, now - playback.offset - newest + DELAY.spare);
+    if (news[0].at - newest <= GAP) adapt(playback, now - playback.offset - newest + DELAY.spare, now);
     for (const step of news) {
       const last = trail.at(-1);
       const gap = last && step.x === last.x && step.y === last.y ? DRIFT : GAP;
@@ -81,10 +82,15 @@ var coop = (() => {
   function leaveOutPause(playback, now, most) {
     if (playback.time !== null && hasArrived(playback)) playback.paused += Math.max(0, now - playback.paused - playback.time - most);
   }
-  function adapt(playback, needed) {
-    if (needed > DELAY.most) return;
-    const next = needed > playback.delay ? needed : playback.delay + (needed - playback.delay) * DELAY.calm;
-    playback.delay = Math.max(DELAY.least, next);
+  function adapt(playback, needed, now) {
+    const { waits, arrived } = playback;
+    if (now - arrived < TOGETHER) return;
+    waits.push({ needed, at: now });
+    while (waits[0].at < now - DELAY.remembered) waits.shift();
+    const longest = waits.map((wait) => wait.needed).sort((one, other) => other - one);
+    const late = Math.max(1, Math.floor(waits.length / DELAY.oneLateIn));
+    const goal = Math.min(DELAY.most, Math.max(DELAY.least, longest[late] ?? playback.delay));
+    playback.delay = Math.max(goal, playback.delay + (goal - playback.delay) * DELAY.calm);
   }
   function advance(playback, now) {
     const { trail, pointers } = playback;
