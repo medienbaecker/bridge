@@ -80,43 +80,100 @@ final class FindBar: NSView, NSSearchFieldDelegate {
     func step(backwards: Bool) { find(backwards: backwards) }
 
     static let script = """
-    (query, step, fresh) => {
-      const state = window.__bridgeFind ??= { query: "", ranges: [], index: -1 };
+    async (query, step, fresh) => {
+      const state = window.__bridgeFind ??= { index: -1, undo: [] };
+      const turn = state.turn = Symbol();
       if (!window.__bridgeFindSheet) {
         window.__bridgeFindSheet = new CSSStyleSheet();
-        window.__bridgeFindSheet.replaceSync("::highlight(bridge-find) { background-color: rgb(255 214 10 / 0.35); } ::highlight(bridge-find-current) { background-color: rgb(255 214 10); color: black; }");
+        window.__bridgeFindSheet.replaceSync("::highlight(bridge-find) { background-color: rgb(255 214 10 / 0.35); } ::highlight(bridge-find-current) { background-color: rgb(255 214 10); color: black; } [data-bridge-find='clamp'] { display: block !important; } [data-bridge-find='ellipsis'] { text-overflow: clip !important; white-space: normal !important; }");
         document.adoptedStyleSheets = [...document.adoptedStyleSheets, window.__bridgeFindSheet];
       }
-      if (fresh || state.query !== query) {
-        state.query = query; state.ranges = []; state.index = -1;
+      const reach = node => {
+        if (node.nodeType === Node.TEXT_NODE) return getComputedStyle(node.parentElement).visibility === "visible" ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+        const style = getComputedStyle(node);
+        const unreachable = node.matches("script, style, noscript, template, select, textarea, canvas, video, audio, iframe, object")
+          || style.display === "none"
+          || (style.contentVisibility === "hidden" && node.hidden !== "until-found")
+          || (style.width === "1px" && style.overflowX !== "visible");
+        return unreachable ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP;
+      };
+      const scan = () => {
+        const ranges = [];
         const needle = query.toLocaleLowerCase();
-        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, { acceptNode: node => {
-          const element = node.parentElement;
-          if (!element || element.closest("script, style, noscript, template")) return NodeFilter.FILTER_REJECT;
-          return element.checkVisibility() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
-        } });
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, reach);
         while (needle && walker.nextNode()) {
           const text = walker.currentNode.data.toLocaleLowerCase();
           for (let at = text.indexOf(needle); at !== -1; at = text.indexOf(needle, at + needle.length)) {
             const range = new Range();
             range.setStart(walker.currentNode, at);
             range.setEnd(walker.currentNode, at + needle.length);
-            state.ranges.push(range);
+            ranges.push(range);
           }
         }
+        return ranges;
+      };
+      const reveal = async range => {
+        const node = range.startContainer;
+        let told = false;
+        for (let child = node, box = node.parentElement; box; child = box, box = box.parentElement) {
+          if (box.hidden === "until-found") {
+            told = true;
+            box.dispatchEvent(new Event("beforematch", { bubbles: true }));
+            box.hidden = false;
+          }
+          if (box.matches("details:not([open])") && child !== box.querySelector(":scope > summary")) box.open = true;
+        }
+        if (told) await new Promise(done => setTimeout(done));
+      };
+      const uncut = node => {
+        for (let box = node.parentElement; box; box = box.parentElement) {
+          const style = getComputedStyle(box);
+          const clamp = style.display.startsWith("-webkit-") && style.webkitBoxOrient === "vertical";
+          const ellipsis = style.textOverflow === "ellipsis" && box.scrollWidth > box.clientWidth;
+          if (!clamp && !ellipsis) continue;
+          box.setAttribute("data-bridge-find", clamp ? "clamp" : "ellipsis");
+          state.undo.push(() => box.removeAttribute("data-bridge-find"));
+        }
+      };
+      const bring = range => {
+        for (let box = range.startContainer.parentElement; box; box = box.parentElement) {
+          const word = range.getBoundingClientRect();
+          const frame = box === document.scrollingElement ? new DOMRect(0, 60, innerWidth, innerHeight - 80) : box.getBoundingClientRect();
+          const top = word.top < frame.top || word.bottom > frame.bottom ? (word.top + word.bottom - frame.top - frame.bottom) / 2 : 0;
+          const left = word.left < frame.left || word.right > frame.right ? (word.left + word.right - frame.left - frame.right) / 2 : 0;
+          const style = getComputedStyle(box);
+          if (top || left) {
+            const from = { top: box.scrollTop, left: box.scrollLeft, behavior: "instant" };
+            if (style.overflowX === "hidden" || style.overflowY === "hidden") state.undo.push(() => box.scrollTo(from));
+            box.scrollBy({ top, left, behavior: "instant" });
+          }
+          if (style.position === "fixed") break;
+        }
+      };
+      const visible = range => range.startContainer.parentElement.checkVisibility();
+      state.undo.splice(0).forEach(undo => undo());
+      let ranges = scan();
+      if (fresh || state.index < 0) state.index = Math.max(0, ranges.findIndex(visible));
+      else state.index = (state.index + step + ranges.length) % ranges.length;
+      for (let tries = 0; tries < 2 && ranges.length && !visible(ranges[state.index]); tries++) {
+        const { startContainer, startOffset } = ranges[state.index];
+        await reveal(ranges[state.index]);
+        if (window.__bridgeFind?.turn !== turn) return null;
+        ranges = scan();
+        const same = ranges.findIndex(range => range.startContainer === startContainer && range.startOffset === startOffset);
+        state.index = same < 0 ? Math.min(state.index, ranges.length - 1) : same;
       }
-      const count = state.ranges.length;
-      state.index = count ? (state.index + step + count) % count : -1;
-      CSS.highlights.set("bridge-find", new Highlight(...state.ranges));
-      if (count) {
-        const current = state.ranges[state.index];
+      CSS.highlights.set("bridge-find", new Highlight(...ranges));
+      if (ranges.length) {
+        const current = ranges[state.index];
         CSS.highlights.set("bridge-find-current", new Highlight(current));
-        const box = current.getBoundingClientRect();
-        if (box.top < 60 || box.bottom > innerHeight - 20) current.startContainer.parentElement.scrollIntoView({ block: "center" });
+        uncut(current.startContainer);
+        bring(current);
       } else {
+        state.index = -1;
         CSS.highlights.delete("bridge-find-current");
       }
-      return [state.index + 1, count];
+      return [state.index + 1, ranges.length];
     }
     """
 
@@ -132,7 +189,7 @@ final class FindBar: NSView, NSSearchFieldDelegate {
     }
 
     private func clear() {
-        web?.evaluateJavaScript("CSS.highlights.delete('bridge-find'); CSS.highlights.delete('bridge-find-current'); window.__bridgeFind = undefined")
+        web?.evaluateJavaScript("CSS.highlights.delete('bridge-find'); CSS.highlights.delete('bridge-find-current'); window.__bridgeFind?.undo.forEach(undo => undo()); window.__bridgeFind = undefined")
     }
 
     @objc private func typed() { find(backwards: false, fresh: true) }
