@@ -3,6 +3,7 @@ import BridgeCore
 
 nonisolated enum Env {
     static let test = ProcessInfo.processInfo.environment["BRIDGE_TEST"] == "1"
+    @MainActor static var front = false
 }
 
 var handles = rlimit()

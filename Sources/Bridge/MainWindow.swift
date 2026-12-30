@@ -867,6 +867,9 @@ final class MainWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
             rowMenuTitles = menu.items.filter { !$0.isSeparatorItem }.map { $0.title + ($0.keyEquivalent.isEmpty ? "" : " (" + ($0.keyEquivalentModifierMask.contains(.option) ? "⌥" : "") + ($0.keyEquivalentModifierMask.contains(.shift) ? "⇧" : "") + "⌘" + ($0.keyEquivalent == "\u{8}" ? "⌫" : $0.keyEquivalent.uppercased()) + ")") }
         case "close": window?.performClose(nil)
         case "sidebar": window?.contentViewController.map { ($0 as? NSSplitViewController)?.toggleSidebar(nil) }
+        case "front":
+            Env.front = argument == "on"
+            model.pages.values.forEach { $0.lookingChanged() }
         case "scrollers": sidebar.outline.enclosingScrollView?.scrollerStyle = argument == "legacy" ? .legacy : .overlay
         default: guard page.perform(command) else { return false }
         }

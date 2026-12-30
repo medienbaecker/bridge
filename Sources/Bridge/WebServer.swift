@@ -5,9 +5,9 @@ import UniformTypeIdentifiers
 import BridgeCore
 
 final class WebServer {
-    static let messages: Set<String> = ["ready", "shape", "record", "propose", "send", "pin", "note", "size", "error", "cursor", "act"]
+    static let messages: Set<String> = ["ready", "shape", "record", "propose", "send", "pin", "note", "size", "error", "cursor", "act", "changes", "seen"]
 
-    static let visitorMessages: Set<String> = ["ready", "shape", "record", "send", "pin", "note", "cursor", "act"]
+    static let visitorMessages: Set<String> = ["ready", "shape", "record", "send", "pin", "note", "cursor", "act", "changes", "seen"]
 
     static let web = Bundle.module.url(forResource: "web", withExtension: nil)!
 
@@ -140,6 +140,16 @@ final class WebServer {
         for stream in streams where stream.page == page.location && stream.client != client {
             send("__bridge.apply(payload)", ["payload": page.readyPayload(viewing: nil, visitor: stream.visitor)], to: [stream])
         }
+    }
+
+    func seen(_ prints: [String], on location: String, by visitor: Visitor?, except client: String?) {
+        send("__bridge.seen(prints)", ["prints": prints], to: streams.filter { $0.page == location && $0.client != client && $0.visitor?.login == visitor?.login })
+    }
+
+    func text(of location: String) -> String? { sources[location]?.text }
+
+    func shows(_ location: String) -> Bool {
+        streams.contains { $0.page == location && $0.visitor == nil && $0.visible }
     }
 
     func meet(on location: String) {

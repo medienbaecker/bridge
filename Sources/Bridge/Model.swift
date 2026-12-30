@@ -216,6 +216,8 @@ final class Model {
         guard let fingerprint = Self.fingerprint(location), fingerprint != fingerprints[location] else { return }
         fingerprints[location] = fingerprint
         if !Env.test, !NSApp.isActive { Notify.updated(listing.entry(location)) }
+        guard let entry = listing.entry(location), !entry.unread, !isDraft(entry), pages[location]?.looking != true, webServer?.shows(location) != true else { return }
+        setUnread([location], true)
     }
 
 

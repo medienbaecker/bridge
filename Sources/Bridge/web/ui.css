@@ -355,3 +355,23 @@ code:is([data-quote], [data-quoted])::before { content: attr(data-quote) attr(da
 .bridge-visitor .bridge-face { --size: 24px; --person: var(--bridge-person); align-self: center; margin-right: calc(-6px - var(--size) * 3 / 28); font-family: -apple-system, system-ui, sans-serif; }
 .bridge-visitor .bridge-face:not(:has(+ .bridge-face)) { margin-right: 0; }
 .bridge-visitor button[aria-pressed="true"], .bridge-visitor button[data-act="send"]:not(:disabled) { background: AccentColor; color: white; }
+
+.bridge-changes, .bridge-changes :is(span, i), .bridge-change-map, .bridge-change-jump :is(span, svg) { all: unset; }
+.bridge-changes, .bridge-change-map, .bridge-change-jump { --bridge-change: rgb(10 122 255); color-scheme: light dark; font: 12px -apple-system, system-ui, sans-serif; }
+@media (prefers-color-scheme: dark) { .bridge-changes, .bridge-change-map, .bridge-change-jump { --bridge-change: rgb(64 156 255); } }
+.bridge-changes { display: block; position: absolute; top: 0; left: 0; width: 0; height: 0; margin: 0; z-index: 2147483000; pointer-events: none; }
+.bridge-changes i { display: block; position: absolute; width: 3px; border-radius: 2px; background: var(--bridge-change); }
+.bridge-changes span { transition: opacity 0.8s; }
+.bridge-change-map { display: block; position: fixed; top: calc(env(safe-area-inset-top, 0px) + 50px); bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); right: 14px; width: 18px; margin: 0; z-index: 2147483000; pointer-events: none; }
+.bridge-change-map button { all: unset; position: absolute; right: 0; width: 18px; height: 14px; translate: 0 -50%; cursor: pointer; pointer-events: auto; transition: opacity 0.8s; }
+.bridge-change-map button::before { content: ""; position: absolute; right: 0; top: 5px; width: 10px; height: 4px; border-radius: 2px; background: var(--bridge-change); transition: width 0.15s; }
+@media (hover: hover) { .bridge-change-map button:hover::before { width: 18px; } }
+.bridge-change-map button:not([data-name=""])::after { content: attr(data-name); position: absolute; right: 26px; top: 50%; translate: 0 -50%; box-sizing: border-box; max-width: min(320px, 100vw - 80px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 8px; border-radius: 6px; background: Canvas; color: CanvasText; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08), 0 0 0 0.5px color-mix(in srgb, CanvasText 14%, transparent); opacity: 0; pointer-events: none; }
+@media (hover: hover) { .bridge-change-map button:hover::after { opacity: 1; } }
+:is(.bridge-changes span, .bridge-change-map button)[data-seen] { opacity: 0; pointer-events: none; }
+.bridge-change-jump { all: unset; position: fixed; bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); left: 50%; translate: -50% 0; z-index: 2147483001; display: flex; gap: 8px; align-items: center; box-sizing: border-box; height: 32px; padding: 0 14px; border-radius: 16px; background: var(--bridge-change); color: white; font: 600 13px -apple-system, system-ui, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; box-shadow: 0 2px 10px rgb(0 0 0 / 0.25); cursor: pointer; transition: opacity 0.2s, visibility 0.2s; }
+.bridge-change-jump:focus-visible { outline: 3px solid color-mix(in srgb, AccentColor 45%, transparent); outline-offset: 2px; }
+.bridge-change-jump svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.bridge-change-jump[data-up] svg { rotate: 180deg; }
+.bridge-change-jump[data-off], .bridge-change-map[data-off], html:is([data-bridge-pinning], [data-bridge-capturing]) :is(.bridge-changes, .bridge-change-map, .bridge-change-jump) { opacity: 0; visibility: hidden; pointer-events: none; }
+@media (max-width: 600px) { html:has(.bridge-visitor) .bridge-change-jump { bottom: 76px; } }

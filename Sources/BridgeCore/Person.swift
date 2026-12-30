@@ -6,6 +6,7 @@ public struct Person: Codable, Equatable, Sendable {
     public var answers: [String: JSONValue] = [:]
     public var sentAt: Date?
     public var collectedAt: Date?
+    public var seen: [String]?
 
     public init(name: String, colour: Int) { self.name = name; self.colour = colour }
 

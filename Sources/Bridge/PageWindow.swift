@@ -55,6 +55,7 @@ final class PageWindow: NSWindowController, NSToolbarDelegate, NSWindowDelegate,
         [.flexibleSpace, MainWindow.people, .space, MainWindow.share, .space, MainWindow.point, .space, MainWindow.send]
     }
 
+    func windowDidBecomeKey(_ notification: Notification) { page.model.markRead(page.location) }
     func windowDidBecomeMain(_ notification: Notification) { window?.toolbar?.validateVisibleItems() }
     func windowDidResignMain(_ notification: Notification) { window?.toolbar?.validateVisibleItems() }
 

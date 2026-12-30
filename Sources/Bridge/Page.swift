@@ -114,6 +114,12 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.setValue(false, forKey: "drawsBackground")
+        if !preview {
+            webView.onWindow = { [weak self] in self?.lookingChanged() }
+            for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+                NotificationCenter.default.addObserver(self, selector: #selector(windowKeyChanged), name: name, object: nil)
+            }
+        }
         if kind != .url, !preview { watch() }
         if !preview, let shown = model.lastShown[location] {
             versionContent = shown.content
@@ -395,7 +401,10 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
                 offers = (body["offers"] as? [[String]] ?? []).compactMap { $0.count == 2 ? ($0[0], $0[1]) : nil }
             }
             var payload = readyPayload(viewing: shownVersion, visitor: visitor)
-            if type == "ready" { payload["acts"] = acts.map { $0.seen(by: visitor?.login) } }
+            if type == "ready" {
+                payload["acts"] = acts.map { $0.seen(by: visitor?.login) }
+                payload["source"] = source(for: client) ?? NSNull()
+            }
             replyHandler(payload, nil)
             model.webServer?.meet(on: location)
         case "frame-ready":
@@ -442,6 +451,15 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
             if let key = body["key"] as? String {
                 if body["clear"] as? Bool == true { clear(key) }
                 else { record(key, JSONValue(any: body["value"] ?? NSNull())) }
+            }
+            replyHandler(nil, nil)
+        case "changes":
+            replyHandler(changesPayload(for: visitor), nil)
+        case "seen":
+            if shownVersion == nil {
+                let prints = body["prints"] as? [String] ?? []
+                sidecar.seen = Self.adding(prints, to: sidecar.seen)
+                keepSeen(prints, by: nil)
             }
             replyHandler(nil, nil)
         case "propose":
@@ -560,6 +578,46 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
         ]
     }
 
+    func changesPayload(for visitor: Visitor?) -> [String: Any]? {
+        guard !preview, shownVersion == nil, kind.isDocument, kind != .jsx, !missing, !crashedOut, unreadable == nil, let lastContent else { return nil }
+        let html = kind == .html ? String(decoding: lastContent, as: UTF8.self) : wrapped(lastContent)
+        let folder = URL(fileURLWithPath: location).deletingLastPathComponent().path
+        let pictures = ShownFiles.paths(in: html, folder: folder, kind: kind).union(kind == .image ? [location] : [])
+        return [
+            "stamps": Dictionary(uniqueKeysWithValues: pictures.map { ($0, Self.stamp($0).timeIntervalSince1970) }),
+            "seen": (visitor.map { sidecar.people[$0.login]?.seen } ?? sidecar.seen) ?? NSNull(),
+            "looking": origin == nil ? looking : NSNull(),
+        ]
+    }
+
+    func source(for client: String?) -> String? {
+        guard kind == .html, let lastContent else { return nil }
+        if client != nil { return model.webServer?.text(of: location) }
+        let html = String(decoding: lastContent, as: UTF8.self)
+        return site == nil ? html : files?.rewrite(html)
+    }
+
+    static func adding(_ prints: [String], to seen: [String]?) -> [String] {
+        let known = Set(seen ?? [])
+        return (seen ?? []) + prints.filter { !known.contains($0) }
+    }
+
+    func keepSeen(_ prints: [String], by visitor: Visitor?) {
+        write()
+        if visitor == nil, origin != nil { call("__bridge.seen(prints)", ["prints": prints]) }
+        model.webServer?.seen(prints, on: location, by: visitor, except: origin)
+    }
+
+    var looking: Bool { webView.window != nil && (Env.test ? Env.front : webView.window?.isKeyWindow == true) }
+
+    func lookingChanged() {
+        if ready { call("__bridge.looking(on)", ["on": looking]) }
+    }
+
+    @objc func windowKeyChanged(_ notification: Notification) {
+        if notification.object as? NSWindow === webView.window { lookingChanged() }
+    }
+
     var person: String? { model.listing.entry(location)?.person }
 
     var shared: Bool { model.listing.entry(location)?.shared == true }
@@ -620,6 +678,11 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
             person.answers[key] = body["clear"] as? Bool == true ? nil : JSONValue(any: body["value"] ?? NSNull())
             person.sentAt = nil
             keep(person, of: visitor)
+        case "seen":
+            let prints = body["prints"] as? [String] ?? []
+            person.seen = Self.adding(prints, to: person.seen)
+            sidecar.people[visitor.login] = person
+            keepSeen(prints, by: visitor)
         case "send":
             person.sentAt = Date()
             keep(person, of: visitor)
@@ -780,9 +843,19 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
         versionContent = lastContent
         var old = Version(n: sidecar.version, fingerprint: sidecar.fingerprint ?? "", at: sidecar.history.last?.at ?? sidecar.presented?.at ?? Date(),
                           answers: sidecar.answers, sentAt: sidecar.sentAt, questions: sidecar.questions)
-        if !sidecar.people.isEmpty { old.people = sidecar.people }
+        if !sidecar.people.isEmpty {
+            old.people = sidecar.people.mapValues { person in
+                var person = person
+                person.seen = nil
+                return person
+            }
+        }
         sidecar.history.append(old)
-        sidecar.people = sidecar.people.mapValues { Person(name: $0.name, colour: $0.colour) }
+        sidecar.people = sidecar.people.mapValues { old in
+            var person = Person(name: old.name, colour: old.colour)
+            person.seen = old.seen
+            return person
+        }
         let added = questions.filter { !old.questions.contains($0) }
         let removed = old.questions.filter { !questions.contains($0) }
         bump = (lastContent, Self.changes(from: before, to: shape, added: added, removed: removed))
@@ -1052,11 +1125,16 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
 
     func save() {
         guard unreadable == nil, !preview else { return }
+        write()
+        model.deliver(self)
+        share()
+    }
+
+    func write() {
+        guard unreadable == nil, !preview else { return }
         let data = sidecar.data()
         lastWritten = data
         try? data.write(to: sidecarURL, options: .atomic)
-        model.deliver(self)
-        share()
     }
 
     func share(redraw: Bool = false) {
@@ -1079,7 +1157,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        if person != nil { ready = true; return }
+        if person != nil { ready = true; lookingChanged(); return }
         if kind == .url, !preview { let t = webView.title ?? ""; if !t.isEmpty { title = t; model.setTitle(t, for: location) } }
         if kind == .pdf { ready = true; model.onChange() }
     }
@@ -1216,6 +1294,12 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
 
 final class PageWebView: WKWebView {
     var onFiles: (([URL]) -> Void)?
+    var onWindow: (() -> Void)?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        onWindow?()
+    }
 
     func droppedFiles(_ sender: NSDraggingInfo) -> [URL] {
         guard onFiles != nil else { return [] }

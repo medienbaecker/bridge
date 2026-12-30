@@ -28,7 +28,7 @@ function __bridgeInit(options) {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', announce); else announce();
     return;
   }
-  const state = { answers: {}, proposed: {}, status: 'open', readOnly: false, previous: null, timers: {}, patches: 0, refused: {} };
+  const state = { answers: {}, proposed: {}, status: 'open', readOnly: false, previous: null, timers: {}, patches: 0, watching: false, refused: {} };
   const root = document.documentElement;
 
   const style = document.createElement('style');
@@ -610,42 +610,6 @@ function __bridgeInit(options) {
     beforeNodeMorphed: (node) => !ours(node),
   };
 
-  const textBlocks = 'p, li, h1, h2, h3, h4, h5, h6, td, th, pre, blockquote, figcaption, dt, dd, summary, label, button';
-
-  function blockTexts() {
-    const texts = new Map();
-    for (const el of document.body.querySelectorAll(textBlocks)) {
-      if (el.closest('[class*="bridge-"]:not(.bridge-md)')) continue;
-      const text = el.textContent.replace(/\s+/g, ' ').trim();
-      if (text) texts.set(text, (texts.get(text) || 0) + 1);
-    }
-    return texts;
-  }
-
-  function markChanged(before) {
-    const marks = [];
-    for (const el of document.body.querySelectorAll(textBlocks)) {
-      if (el.closest('[class*="bridge-"]:not(.bridge-md)')) continue;
-      const text = el.textContent.replace(/\s+/g, ' ').trim();
-      if (!text) continue;
-      const left = before.get(text) || 0;
-      if (left > 0) before.set(text, left - 1); else marks.push(el);
-    }
-    const outermost = marks.filter((el) => !marks.some((other) => other !== el && other.contains(el)));
-    if (!outermost.length || outermost.length > 24) return;
-    const run = () => {
-      for (const el of outermost) {
-        el.animate([
-          { outline: '2px solid rgb(10 132 255 / 0.9)', outlineOffset: '3px' },
-          { outline: '2px solid rgb(10 132 255 / 0.9)', outlineOffset: '3px', offset: 0.5 },
-          { outline: '2px solid rgb(10 132 255 / 0)', outlineOffset: '3px' },
-        ], { duration: 2400, easing: 'ease-out' });
-      }
-    };
-    if (document.visibilityState === 'visible') return run();
-    document.addEventListener('visibilitychange', run, { once: true });
-  }
-
   function highlight() {
     if (typeof Prism === 'undefined') return;
     for (const code of document.querySelectorAll('code[class*="language-"]:not(.language-diff)')) {
@@ -841,9 +805,10 @@ function __bridgeInit(options) {
     });
   }
 
-  function refreshMedia(changed) {
+  async function refreshMedia(changed) {
     Object.assign(mediaVersions, changed);
     applyMediaVersions();
+    if (started) changes.check(await post('changes'));
   }
 
   async function patch(html, previous) {
@@ -857,7 +822,6 @@ function __bridgeInit(options) {
       if (structure(document.body) !== structure(was.body)) return { reload: true };
     }
     Idiomorph.morph(document.head, doc.head, { morphStyle: 'innerHTML', callbacks: morphCallbacks });
-    const before = blockTexts();
     Idiomorph.morph(document.body, doc.body, { morphStyle: 'outerHTML', ignoreActiveValue: true, callbacks: morphCallbacks });
     document.title = doc.title;
     state.patches += 1;
@@ -874,9 +838,238 @@ function __bridgeInit(options) {
     const payload = await post('shape', s);
     apply(payload);
     propose(proposals(doc));
-    markChanged(before);
+    if (changes.source) changes.source = html;
+    changes.check(await post('changes'));
     return { reload: false };
   }
+
+  // ---- changes: blocks this person has not seen yet, marked until they have
+
+  const inlineTags = 'a, abbr, b, bdi, bdo, cite, code, del, dfn, em, i, ins, kbd, mark, optgroup, option, q, s, samp, small, span, strong, sub, sup, td, th, time, u, var';
+  const changes = { source: null, blocks: [], drawnOver: [], unseen: [], groups: [], seen: undefined, front: null, target: null, timer: null, pending: 0, marks: new Map(), layer: null, map: null, jump: null, step: 200, after: 2000, most: 24 };
+
+  changes.print = function (text) {
+    let a = 0xdeadbeef, b = 0x41c6ce57;
+    for (let i = 0; i < text.length; i += 1) {
+      const code = text.charCodeAt(i);
+      a = Math.imul(a ^ code, 2654435761);
+      b = Math.imul(b ^ code, 1597334677);
+    }
+    a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+    b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+    return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+  };
+
+  changes.drawing = function (svg) {
+    const copy = svg.cloneNode(true);
+    for (const el of [copy, ...copy.querySelectorAll('*')]) {
+      for (const { name } of [...el.attributes]) if (/^(data-bridge.*|data-selected|tabindex|role|aria-pressed)$/.test(name)) el.removeAttribute(name);
+      if (el.getAttribute('style')?.includes('--bridge-at-')) el.style.removeProperty('anchor-name');
+      if (el.getAttribute('style') === '') el.removeAttribute('style');
+    }
+    return copy.outerHTML.replace(/((?:href|src)=")[^"]*\/(?=[^"/]+")/g, '$1');
+  };
+
+  changes.picture = function (el, stamps) {
+    const value = el.getAttribute('src') || el.querySelector('source')?.getAttribute('src') || '';
+    const path = value && mediaPath(value);
+    return path ? `${path.split('/').at(-1)} ${stamps[path] ?? ''}` : value;
+  };
+
+  changes.collect = function (body, stamps) {
+    const texts = new Map();
+    const visit = (el, block) => {
+      for (const node of el.childNodes) {
+        if (node.nodeType === 3 && node.data.trim()) texts.set(block, (texts.get(block) || '') + node.data);
+        if (node.nodeType !== 1 || node.matches('script, style, template, noscript, .doc-text-head') || (ours(node) && !node.matches('.bridge-md'))) continue;
+        if (node.localName === 'svg') texts.set(node, changes.drawing(node));
+        else if (node.matches('img, video')) texts.set(node, changes.picture(node, stamps));
+        else visit(node, node.matches(inlineTags) ? block : node);
+      }
+    };
+    visit(body, body);
+    return [...texts].map(([element, text]) => ({ element, print: changes.print(text.replace(/\s+/g, ' ').trim()) }));
+  };
+
+  changes.check = function (found) {
+    if (!found) return;
+    const { stamps, seen } = found;
+    const { source } = changes;
+    const written = source && new Set(changes.collect(new DOMParser().parseFromString(source, 'text/html').body, stamps).map((block) => block.print));
+    const live = changes.collect(document.body, stamps);
+    const shown = new Set(live.map((block) => block.print));
+    changes.drawnOver = [...written || []].filter((print) => !shown.has(print));
+    changes.blocks = live.filter(({ element, print }) => !written || written.has(print) || element.querySelector('code[data-quote]'));
+    for (const block of changes.blocks) block.watched = 0;
+    changes.front = found.looking ?? changes.front;
+    changes.seen = seen || changes.seen ? new Set([...changes.seen || [], ...seen || []]) : null;
+    changes.target = null;
+    changes.sift();
+  };
+
+  changes.sift = function () {
+    changes.unseen = changes.seen ? changes.blocks.filter((block) => !changes.seen.has(block.print)) : [];
+    changes.draw();
+    changes.watch();
+  };
+
+  changes.add = function (prints) {
+    if (changes.seen === undefined) return;
+    changes.seen = new Set([...changes.seen || [], ...prints]);
+    changes.sift();
+  };
+
+  changes.see = function (blocks) {
+    const prints = [...new Set([...blocks.map((block) => block.print), ...changes.drawnOver])];
+    post('seen', { prints });
+    changes.add(prints);
+  };
+
+  changes.looking = () => document.visibilityState === 'visible' && (changes.front ?? (people.touch || document.hasFocus()));
+
+  changes.watch = function () {
+    const on = changes.looking() && (changes.seen === null || changes.groups.length > 0);
+    if (on === !!changes.timer) return;
+    clearInterval(changes.timer);
+    changes.timer = on ? setInterval(changes.tick, changes.step) : null;
+    state.watching = on;
+  };
+
+  changes.tick = function () {
+    if (!changes.looking()) return changes.watch();
+    if (!changes.seen) return changes.see(changes.blocks);
+    const read = [];
+    for (const block of changes.unseen) {
+      block.watched = changes.onScreen(block) ? block.watched + changes.step : 0;
+      if (block.watched >= changes.after) read.push(block);
+    }
+    if (read.length) changes.see(read); else changes.draw();
+  };
+
+  changes.boxesAround = function (block) {
+    const boxes = [];
+    for (let el = block.element.parentElement; el && el !== document.body; el = el.parentElement) {
+      if (getComputedStyle(el).overflowY !== 'visible') boxes.push(el);
+    }
+    return boxes;
+  };
+
+  changes.rect = function (block) {
+    const next = block.element.nextElementSibling;
+    const el = next?.matches('.bridge-diff, .bridge-diagram') ? next : block.element;
+    if (!el.checkVisibility({ visibilityProperty: true })) return null;
+    const { left, top, bottom, height } = el.getBoundingClientRect();
+    if (!height) return null;
+    const list = el.localName === 'li' ? el.parentElement.getBoundingClientRect().left : left;
+    block.boxes ??= changes.boxesAround(block);
+    const boxes = block.boxes.map((box) => box.getBoundingClientRect());
+    if (boxes.some((box) => !box.height)) return null;
+    return { el, left: list, top: Math.max(top, ...boxes.map((box) => box.top)), bottom: Math.min(bottom, ...boxes.map((box) => box.bottom)), height, room: Math.min(innerHeight, ...boxes.map((box) => box.height)) };
+  };
+
+  changes.onScreen = function (block) {
+    const rect = changes.rect(block);
+    return !!rect && Math.min(rect.bottom, innerHeight) - Math.max(rect.top, 0) >= Math.min(rect.height * 0.6, rect.room * 0.5);
+  };
+
+  changes.group = function (bySection) {
+    const unseen = new Set(changes.unseen);
+    const groups = [];
+    let group = null, name = '';
+    for (const block of changes.blocks) {
+      if (block.element.matches('h1, h2, h3')) { name = textOf(block.element); group = null; }
+      if (!unseen.has(block)) { if (!bySection) group = null; continue; }
+      const rect = changes.rect(block);
+      if (!rect) continue;
+      if (!group) groups.push(group = { name, blocks: [], lines: [], top: Infinity, bottom: -Infinity });
+      group.blocks.push(block);
+      const line = group.lines.at(-1);
+      if (line && line.left === rect.left && line.top <= rect.top) line.bottom = Math.max(line.bottom, rect.bottom);
+      else if (rect.bottom > rect.top) group.lines.push({ left: rect.left, top: rect.top, bottom: rect.bottom });
+      group.top = Math.min(group.top, rect.top);
+      group.bottom = Math.max(group.bottom, rect.bottom);
+    }
+    return !bySection && groups.length > changes.most ? changes.group(true) : groups;
+  };
+
+  changes.build = function () {
+    changes.layer = document.createElement('div');
+    changes.layer.className = 'bridge-changes';
+    changes.map = document.createElement('div');
+    changes.map.className = 'bridge-change-map';
+    changes.map.setAttribute('aria-hidden', 'true');
+    changes.jump = document.createElement('button');
+    changes.jump.className = 'bridge-change-jump';
+    changes.jump.type = 'button';
+    changes.jump.innerHTML = '<span></span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1v10M2 7l4 4 4-4"/></svg>';
+    changes.jump.toggleAttribute('data-off', true);
+    changes.jump.addEventListener('click', () => { const next = changes.next(); if (next) changes.go(next); });
+    root.append(changes.layer, changes.map, changes.jump);
+    const redraw = () => { changes.pending ||= requestAnimationFrame(() => { changes.pending = 0; changes.draw(); }); };
+    new ResizeObserver(redraw).observe(document.body);
+    for (const type of ['scroll', 'toggle', 'load', 'click']) document.addEventListener(type, redraw, { capture: true, passive: true });
+    addEventListener('resize', redraw);
+  };
+
+  changes.mark = function (group) {
+    const bar = document.createElement('span');
+    const tick = document.createElement('button');
+    tick.type = 'button';
+    tick.tabIndex = -1;
+    const mark = { bar, tick, group };
+    tick.addEventListener('click', () => changes.go(mark.group));
+    changes.layer.append(bar);
+    changes.map.append(tick);
+    return mark;
+  };
+
+  changes.draw = function () {
+    if (!changes.unseen.length && !changes.marks.size) return;
+    if (!changes.layer) changes.build();
+    changes.groups = changes.group(false);
+    const length = document.documentElement.scrollHeight;
+    const drawn = new Map();
+    for (const group of changes.groups) {
+      const key = group.blocks[0].element;
+      const mark = changes.marks.get(key) || changes.mark(group);
+      mark.group = group;
+      drawn.set(key, mark);
+      const lines = group.lines.map(({ left, top, bottom }) => `<i style="left: ${Math.max(left + scrollX - 10, 3)}px; top: ${top + scrollY}px; height: ${bottom - top}px"></i>`).join('');
+      if (mark.lines !== lines) mark.bar.innerHTML = mark.lines = lines;
+      mark.tick.style.top = `${Math.min((group.top + group.bottom) / 2 + scrollY, length) / length * 100}%`;
+      mark.tick.dataset.name = group.name;
+    }
+    for (const [key, { bar, tick }] of changes.marks) {
+      if (drawn.has(key)) continue;
+      for (const el of [bar, tick]) { el.dataset.seen = ''; setTimeout(() => el.remove(), 800); }
+    }
+    changes.marks = drawn;
+    changes.map.toggleAttribute('data-off', length <= innerHeight);
+    changes.watch();
+    const next = changes.next();
+    changes.jump.toggleAttribute('data-off', !next);
+    if (!next) return;
+    const count = changes.groups.length === 1 ? '1 change' : `${changes.groups.length} changes`;
+    changes.jump.firstElementChild.textContent = count;
+    changes.jump.setAttribute('aria-label', `${count}, go to the next one`);
+    changes.jump.toggleAttribute('data-up', next.top < 0);
+  };
+
+  changes.next = function () {
+    const away = changes.groups.filter((group) => !group.blocks.some(changes.onScreen));
+    return away.find((group) => group.top > innerHeight / 2) || away[0];
+  };
+
+  changes.go = function (group) {
+    const left = changes.target?.blocks.filter((block) => !changes.seen.has(block.print) && changes.onScreen(block)) || [];
+    changes.target = group;
+    const { el, height } = changes.rect(group.blocks[0]);
+    el.scrollIntoView({ block: height > innerHeight ? 'start' : 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    if (left.length) changes.see(left);
+  };
+
+  for (const type of ['focus', 'blur']) addEventListener(type, () => changes.watch());
+  document.addEventListener('visibilitychange', () => changes.watch());
 
   // ---- pins and their notes: over the screen in the freeze, on their elements in a page
 
@@ -2305,6 +2498,8 @@ function __bridgeInit(options) {
     drive,
     frameRefused,
     refreshMedia,
+    seen: (prints) => changes.add(prints),
+    looking: (on) => { changes.front = on; changes.watch(); },
     toast,
   };
 
@@ -2381,6 +2576,8 @@ function __bridgeInit(options) {
     const payload = await post('ready', { title: document.title, classes: auditClasses(), ...shape() });
     apply(payload);
     propose(proposed);
+    changes.source = payload.source;
+    changes.check(await post('changes'));
     acts.catchUp(payload.acts || []);
     reportMedia();
   }

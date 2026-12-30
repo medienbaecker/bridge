@@ -75,6 +75,7 @@ public struct Sidecar: Codable, Equatable, Sendable {
     public var presented: Presentation?
     public var page: String?
     public var people: [String: Person] = [:]
+    public var seen: [String]?
     /// Fields this build does not know, carried through a save untouched.
     public var extra: [String: JSONValue] = [:]
 
@@ -96,7 +97,7 @@ public struct Sidecar: Codable, Equatable, Sendable {
 
     private static let known: Set<String> = [
         "status", "version", "fingerprint", "questions", "answers", "defaults", "proposed", "sentAnswers", "withdrawn", "sentAt", "closedAt",
-        "collectedAt", "collectedBy", "comments", "history", "presented", "page", "people",
+        "collectedAt", "collectedBy", "comments", "history", "presented", "page", "people", "seen",
     ]
 
     // Forgiving in one direction only: a field that is missing takes its default,
@@ -129,6 +130,7 @@ public struct Sidecar: Codable, Equatable, Sendable {
         presented = try optional("presented")
         page = try optional("page")
         people = try field("people", or: [:])
+        seen = try optional("seen")
         for key in c.allKeys where !Self.known.contains(key.stringValue) {
             extra[key.stringValue] = try c.decode(JSONValue.self, forKey: key)
         }
@@ -153,6 +155,7 @@ public struct Sidecar: Codable, Equatable, Sendable {
         try c.encodeIfPresent(presented, forKey: .named("presented"))
         try c.encodeIfPresent(page, forKey: .named("page"))
         if !people.isEmpty { try c.encode(people, forKey: .named("people")) }
+        try c.encodeIfPresent(seen, forKey: .named("seen"))
         for (key, value) in extra { try c.encode(value, forKey: .named(key)) }
     }
 

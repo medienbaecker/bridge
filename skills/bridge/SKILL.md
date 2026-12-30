@@ -299,7 +299,9 @@ the user's scroll position and focus survive.
 What the rewrite changes decides what it costs:
 
 - **Prose, wording, evidence, layout, images: free.** The user's answers
-  stand, their Send stands, nothing is announced. Fix a typo without a second thought.
+  stand, their Send stands. What you changed stays marked until they have
+  looked at it, so rewrite only what is different: rewording a block that
+  says the same sends them back to read it again.
   One exception: a page that builds its content with a script (renders a
   list from data, say) cannot be patched, because the file does not hold
   what the script drew; it is reloaded instead, and they lose their
