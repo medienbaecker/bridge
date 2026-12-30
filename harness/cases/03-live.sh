@@ -73,5 +73,5 @@ printf '<script>window.__added = 1</script>\n' >> "$page"
 settle 0.6
 wait_ready
 check_json "script change reloads" "$(js "return window.__marker || 'gone'")" '.' "gone"
-check_json "and says so" "$(bridge --state)" '.banner' "The page's scripts changed, so it was reloaded."
+check_json "without a banner" "$(bridge --state)" '.banner // ""' ""
 finish

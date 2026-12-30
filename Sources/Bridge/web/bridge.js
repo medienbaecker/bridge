@@ -849,12 +849,12 @@ function __bridgeInit(options) {
   async function patch(html, previous) {
     const doc = new DOMParser().parseFromString(html, 'text/html');
     if (currentScripts === null) currentScripts = scriptSignature(document);
-    if (scriptSignature(doc) !== currentScripts) return { reload: true, reason: 'scripts' };
+    if (scriptSignature(doc) !== currentScripts) return { reload: true };
     // A page that renders itself from a script has structure the file does not
     // hold; a morph would delete it and nothing would put it back.
     if (typeof previous === 'string' && document.querySelector('script:not([src])')) {
       const was = new DOMParser().parseFromString(previous, 'text/html');
-      if (structure(document.body) !== structure(was.body)) return { reload: true, reason: 'script-built' };
+      if (structure(document.body) !== structure(was.body)) return { reload: true };
     }
     Idiomorph.morph(document.head, doc.head, { morphStyle: 'innerHTML', callbacks: morphCallbacks });
     const before = blockTexts();

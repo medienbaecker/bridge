@@ -302,9 +302,8 @@ What the rewrite changes decides what it costs:
   stand, their Send stands, nothing is announced. Fix a typo without a second thought.
   One exception: a page that builds its content with a script (renders a
   list from data, say) cannot be patched, because the file does not hold
-  what the script drew; it is reloaded instead, honestly, with a banner, and
-  they lose their scroll position. So put the content in
-  the markup and let a script only enhance it; a page written that way
+  what the script drew; it is reloaded instead, and they lose their
+  scroll position. So put the content in the markup and let a script only enhance it; a page written that way
   patches like any other.
 - **The questions: a new version.** Adding, removing or renaming a
   `data-record` key, changing the offered `data-value`s, or changing what a
@@ -319,7 +318,7 @@ What the rewrite changes decides what it costs:
   forgets their answers and history; the page is version 1. Never rename
   the file to escape its history.
 - **Scripts:** changing a `<script>` in a plain page, or the code of a `.jsx`,
-  reloads the page (honestly, with a banner). Data in `page.data.json` is
+  reloads the page. Data in `page.data.json` is
   pushed live without a reload, so put everything that changes there.
 
 ## When the window looks wrong

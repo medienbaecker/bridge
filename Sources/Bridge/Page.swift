@@ -336,15 +336,8 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
                 if !crashedOut { note = nil; load(); model.onChange() }
                 return
             }
-            if result["reload"]?.boolValue == true {
-                note = result["reason"]?.stringValue == "script-built"
-                    ? "This page builds itself with a script, so it was reloaded rather than patched."
-                    : "The page's scripts changed, so it was reloaded."
-                load()
-            } else {
-                note = nil
-                versionContent = lastContent
-            }
+            note = nil
+            if result["reload"]?.boolValue == true { load() } else { versionContent = lastContent }
             model.onChange()
         }
     }

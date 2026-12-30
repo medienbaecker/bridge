@@ -31,7 +31,7 @@ js "$built" "document.querySelector('#l-y').click(); window.__marker = 'alive'; 
 sed -i '' 's/Placeholder list/Placeholder list /' "$built"; settle 0.8; wait_ready
 check_json "after a prose rewrite the list is still there" "$(js "$built" "return document.querySelectorAll('#pools li').length")" '.' "6"
 check_json "because the page was reloaded, honestly" "$(js "$built" "return window.__marker || 'gone'")" '.' "gone"
-check_json "and the banner says why" "$(bridge --state)" '.banner' "This page builds itself with a script, so it was reloaded rather than patched."
+check_json "without a banner" "$(bridge --state)" '.banner // ""' ""
 read=$(bridge --read "$built")
 check_json "answer stands" "$read" '.answers.lock' "yes"
 check_json "the answer is shown again" "$(js "$built" "return document.querySelector('#l-y').checked")" '.' "true"
